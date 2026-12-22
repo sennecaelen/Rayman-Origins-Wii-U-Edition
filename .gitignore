@@ -1,0 +1,59 @@
+# --- Never commit game code or data (copyrighted) ---
+*.rvz
+*.iso
+*.wbfs
+*.dol
+*.rel
+*.elf
+*.rpx
+*.wuhb
+*.o
+*.a
+*.ipk
+*.bik
+orig/
+files/
+sd-files/
+**/asm/
+patched_asm/
+game_final.o
+undef_info.json
+*.loc
+
+# --- Installable titles, keys, personal pictures and sounds ---
+*.app
+*.h3
+*.tmd
+*.tik
+*.cert
+encryptKeyWith
+*.bin
+*.tga
+*.btsnd
+*.h264
+*.rpl
+
+# --- Build output / local toolchains ---
+build/
+gen/
+dkp/
+binutils/
+elf2rpl
+*.tgz
+*.zip
+*.map
+
+# --- Editor / OS ---
+__pycache__/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Wii U Edition: what edition/build_edition.py and ninja make ---
+*.hd
+decomp/.ninja_deps
+decomp/.ninja_log
+decomp/build.ninja
+decomp/compile_commands.json
+decomp/objdiff.json
