@@ -198,7 +198,7 @@ def files(P, root, leave_out=()):
     for at, _, names in os.walk(top):
         for n in names:
             r = os.path.relpath(os.path.join(at, n), top)
-            if r not in leave_out and not n.endswith(('.ok', '.elf')): put(os.path.join(at, n), os.path.join(root, r))
+            if r not in leave_out and n[0] != '.' and not n.endswith(('.ok', '.elf')): put(os.path.join(at, n), os.path.join(root, r))
 
 
 def pictures(P, a):

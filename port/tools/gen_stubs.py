@@ -42,7 +42,7 @@ def dol_bytes(addr, n):
 
 implemented = set()
 for fn in os.listdir(src_dir):
-    if fn.endswith(('.c', '.S')):
+    if fn.endswith(('.c', '.S')) and fn[0] != '.':  # a Mac adds hidden ._ files
         for m in re.finditer(r'\bwii_([A-Za-z0-9_]+)\s*(?:\(|=|;|:)', open(os.path.join(src_dir, fn)).read()):
             implemented.add(m.group(1))
 

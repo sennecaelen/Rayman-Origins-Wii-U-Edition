@@ -122,7 +122,7 @@ def rpx():
               '-Werror=implicit-function-declaration',
               '-isystem', os.path.join(DKP, 'wut', 'include'),
               '-D__WIIU__', '-D__WUT__', '-DESPRESSO', '-I' + src, '-I' + WORK]  # WORK: gx_pad_tab.h
-    files = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith(('.c', '.S'))] + [stubs]
+    files = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith(('.c', '.S')) and f[0] != '.'] + [stubs]
 
     def compile_one(f):
         o = os.path.join(OUT, re.sub(r'\.\w+$', '.o', os.path.basename(f)))
