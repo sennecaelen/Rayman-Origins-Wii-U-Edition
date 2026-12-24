@@ -512,6 +512,14 @@ static void ax_start(void)
    WHBLogPrintf("[ax] software AX mixer running (32 kHz, %u-sample frames, %u voices)", FRAME, MAX_VOICES);
 }
 
+// The game closes: no mixing any more.
+void port_ax_close(void)
+{
+   if (!sOutL || !sOutR) return;
+   OSCancelAlarm(&sAlarm);
+   AXRegisterAppFrameCallback(NULL);
+}
+
 uint32_t port_ax_stat(int i) { return i >= 0 && i < 4 ? sStats[i] : 0; }
 
 // ---------------------------------------------------------------------------------------

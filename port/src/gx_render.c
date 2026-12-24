@@ -2170,7 +2170,7 @@ GX2TVScanMode __wrap_GX2GetSystemTVScanMode(void)
    return big && !port_cfg("tv1080") ? GX2_TV_SCAN_MODE_720P : m;
 }
 
-volatile uint32_t port_park_swaps, port_park_flips, port_park_ms; // when it stopped for the HOME Menu (main.c)
+volatile uint32_t port_park_swaps, port_park_flips, port_park_ms, port_park_loops; // when it stopped for the HOME Menu (main.c)
 static int render_main(int argc, const char **argv)
 {
    if (port_cfg("efb1x")) sEfbX = sEfbY = 1.0f;
@@ -2230,6 +2230,7 @@ static int render_main(int argc, const char **argv)
             }
             port_render_parked = 1;
          }
+         port_park_loops++;
          OSSleepTicks(OSMillisecondsToTicks(10));
          continue;
       }

@@ -218,6 +218,14 @@ static int udp_main(int argc, const char **argv)
             }
          }
       }
+      if (port_closing && sent >= sCount) {
+         sSdFlushed = 0;
+         if (sSdLog) sdlog_flush();
+         sSock = -1;
+         if (sock >= 0) close(sock);
+         port_closed[CLOSE_LOG] = 1;
+         return 0;
+      }
       sdlog_flush();
    }
    return 0;

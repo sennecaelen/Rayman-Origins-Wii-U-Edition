@@ -168,6 +168,7 @@ static int watch_main(int argc, const char **argv)
    static char buf[1400];
    for (;;) {
       OSSleepTicks(OSMillisecondsToTicks(100));
+      if (port_closing) { port_closed[CLOSE_WATCH] = 1; return 0; }
       if (++ticks % 10) continue;
       seconds++;
 

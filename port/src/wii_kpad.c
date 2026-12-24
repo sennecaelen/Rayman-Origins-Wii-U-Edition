@@ -185,7 +185,7 @@ static int pad_sample(KPADStatus *out)
    static int have;
    VPADReadError e = VPAD_READ_SUCCESS;
    VPADStatus nv;
-   if (VPADRead(VPAD_CHAN_0, &nv, 1, &e) == 1 && e == VPAD_READ_SUCCESS) { v = nv; have = 1; }
+   if (VPADRead(VPAD_CHAN_0, &nv, 1, &e) == 1 && e == VPAD_READ_SUCCESS) { v = nv; have = 1; if (nv.trigger & VPAD_BUTTON_HOME) port_home_pressed("the GamePad"); }
    if (!have) return 0;
    port_pad_raw_hold = v.hold;
    VPADTouchData touch;
@@ -640,6 +640,10 @@ int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t 
       } else if (s->extensionType == WPAD_EXT_CLASSIC && s->classic.hold && !(chan == sPadChan && s == &buf[0])) {
          port_pad_kind = 0; // a real Classic Controller
       }
+      static uint8_t homeHeld[NUM_CHAN];
+      int home = (s->hold & 0x8000u) || ((s->extensionType == WPAD_EXT_CLASSIC || s->extensionType == WPAD_EXT_MPLUS_CLASSIC) && (s->classic.hold & 0x0800u));
+      if (home && !homeHeld[chan]) port_home_pressed(chan == 0 ? "player 1's controller" : chan == 1 ? "player 2's controller" : chan == 2 ? "player 3's controller" : "player 4's controller");
+      homeHeld[chan] = (uint8_t)home;
       // HOME opens the system HOME Menu; the game must not see it (its own Wii menu would open too).
       s->hold &= ~0x8000u; s->trigger &= ~0x8000u; s->release &= ~0x8000u;
       if (s->extensionType == WPAD_EXT_CLASSIC || s->extensionType == WPAD_EXT_MPLUS_CLASSIC) {

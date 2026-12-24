@@ -53,6 +53,12 @@ const char *port_save_root(void);  // NAND emulation root
 #define PORT_LOG_COLS 240
 int port_log_snapshot(char out[][PORT_LOG_COLS], int rows);
 void port_log_udp_start(void);
+void port_home_pressed(const char *who);
+// Closing the game (main.c): threads that write to the SD card or the network stop by themselves and say so.
+enum { CLOSE_LOG, CLOSE_TRACE, CLOSE_WATCH, CLOSE_COUNT };
+extern volatile int port_closing;
+extern volatile uint8_t port_closed[CLOSE_COUNT];
+void port_ax_close(void);
 uint32_t port_log_count(void);
 struct GX2Surface;
 int port_make_surface(struct GX2Surface *s, uint32_t w, uint32_t h);

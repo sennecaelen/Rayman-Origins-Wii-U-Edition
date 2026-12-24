@@ -100,7 +100,7 @@ You do not have to look for **ffmpeg**, **ninja** and **glslcompiler.rpl**: the 
 
 ### Step 2: build the game
 
-1. Download `Rayman-Origins-Wii-U-Edition-v1.1.1.zip` from the
+1. Download `Rayman-Origins-Wii-U-Edition-v1.1.2.zip` from the
    [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Take that file, not *Source code*.
 2. Right-click it and choose **Extract All**. Do not start anything from inside the ZIP file.
 3. Double-click **`Build Wii U Edition.bat`**. If Windows shows a warning, choose *More info* and *Run anyway*.
@@ -140,9 +140,7 @@ is the same game.
 
 The two keep their saves apart: an installed title does not see those of the SD card version (`sd:/rayman/save`).
 
-**Already made v1.1?** Then you do not have to do anything: the game in v1.1.1 is the same.
-
-**Coming from v1.0?** Build it again with v1.1.1. On the SD card, copy `wiiu` and `rayman` over the old ones and let
+**Coming from an older version?** Build it again with v1.1.2: in the older ones the console could freeze when you closed the game. On the SD card, copy `wiiu` and `rayman` over the old ones and let
 Windows replace the files; your saves in `rayman/save` stay. An installed title: install the new one over it, without
 deleting the old one first, because deleting a title in System Settings can delete its saves too.
 

@@ -14,6 +14,7 @@
 #include <whb/log.h>
 #include <whb/log_console.h>
 #include <whb/log_udp.h>
+#include <coreinit/exit.h>
 #include <whb/proc.h>
 #include <proc_ui/procui.h>
 
@@ -27,7 +28,7 @@
 
 #include "port.h"
 
-#define PORT_VERSION "Wii U Edition v1.1.1"
+#define PORT_VERSION "Wii U Edition v1.1.2"
 #define GAME_STACK_SIZE (4u << 20)
 
 // Read by the patched game code in place of the Wii's 0x800000F8.
@@ -204,6 +205,8 @@ void port_home_log(const char *fmt, ...)
 static void home_log_init(void)
 {
    OSInitMutex(&sSdLogLock);
+   remove("fs:/vol/external01/rayman/home_log_prev.txt");
+   rename("fs:/vol/external01/rayman/home_log.txt", "fs:/vol/external01/rayman/home_log_prev.txt");
    FILE *f = fopen("fs:/vol/external01/rayman/home_log.txt", "w");
    if (f) { fprintf(f, "Rayman port %s - HOME Menu trace\n", PORT_VERSION); fclose(f); }
    sSdLogReady = 1;
@@ -214,19 +217,58 @@ static void home_log_init(void)
 // hold the locks of the other one and of the heap.
 static OSThread sHomeThread __attribute__((aligned(16)));
 static uint8_t sHomeStack[0x4000] __attribute__((aligned(16)));
+static volatile uint32_t sMainLoops;             // the main thread is alive while this counts
+static OSThread *sMainThread;
+static const char *volatile sHomeStage = "none"; // the last callback that ran
+static volatile uint32_t sHomePresses;
+static const char *volatile sHomeWho = "";
+
+// From the button code: HOME was pressed. The line in home_bg.txt comes from the thread below.
+void port_home_pressed(const char *who)
+{
+   sHomeWho = who;
+   sHomePresses++;
+   WHBLogPrintf("[home] HOME pressed on %s", who);
+}
+
 static int home_main(int argc, const char **argv)
 {
+   // the traces of the session before stay readable: after a freeze the game is started again
+   remove("fs:/vol/external01/rayman/home_bg_prev.txt");
+   rename("fs:/vol/external01/rayman/home_bg.txt", "fs:/vol/external01/rayman/home_bg_prev.txt");
    int fd = open("fs:/vol/external01/rayman/home_bg.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
-   static char line[160] __attribute__((aligned(64)));
-   int n = 0;
-   if (fd < 0) return 0;
+   static char line[400] __attribute__((aligned(64)));
+   extern volatile const char *gx_render_step;
+   extern volatile uint32_t port_park_loops;
+   uint32_t presses = 0;
+   int n = 0, since = -1; // tenths of a second in the background, and since HOME was pressed
+   if (fd < 0) { port_closed[CLOSE_TRACE] = 1; return 0; }
    for (;;) {
-      OSSleepTicks(OSMillisecondsToTicks(500));
-      if (!port_paused) { n = 0; continue; }
-      if (n++ >= 60) continue;
-      int len = snprintf(line, sizeof(line), "%8u ms  background %d: foreground %d, renderer %s, game %s, own GamePad screen %d\n",
-                         (unsigned)OSTicksToMilliseconds(OSGetSystemTime()), n, (int)ProcUIInForeground(), port_render_parked ? "parked" : "running",
-                         port_game_parked ? "parked" : "not parked", port_pad_screen());
+      OSSleepTicks(OSMillisecondsToTicks(100));
+      if (port_closing) { close(fd); port_closed[CLOSE_TRACE] = 1; return 0; }
+      const char *what = NULL;
+      if (port_paused) {
+         since = -1;
+         if (n % 5 == 0 && n < 300) what = "background";       // twice a second for 30 s
+         else if (n % 100 == 0 && n < 6000) what = "background"; // then every 10 s for 10 minutes
+         n++;
+      } else {
+         if (n) what = "back in the game";
+         n = 0;
+         if (sHomePresses != presses) { presses = sHomePresses; since = 0; what = "HOME pressed"; }
+         else if (since >= 0 && ++since % 20 == 0) { // no release callback yet
+            what = "HOME pressed, no HOME Menu yet";
+            if (since >= 200) since = -1;
+         }
+      }
+      if (!what) continue;
+      OSThread *t = sMainThread;
+      int len = snprintf(line, sizeof(line), "%8u ms  %s (%s) %d.%d s: foreground %d, last callback %s, renderer %s (step %s, %u), game %s, main thread loops %u state %d at %08X from %08X, own GamePad screen %d\n",
+                         (unsigned)OSTicksToMilliseconds(OSGetSystemTime()), what, sHomeWho, port_paused ? n / 10 : since > 0 ? since / 10 : 0,
+                         port_paused ? n % 10 : since > 0 ? since % 10 : 0, (int)ProcUIInForeground(), sHomeStage, port_render_parked ? "parked" : "running",
+                         (const char *)gx_render_step, (unsigned)port_park_loops, port_game_parked ? "parked" : "not parked", (unsigned)sMainLoops,
+                         t ? (int)t->state : -1, t ? (unsigned)t->context.srr0 : 0, t ? (unsigned)t->context.lr : 0, port_pad_screen());
+      if (len >= (int)sizeof(line)) len = sizeof(line) - 1;
       write(fd, line, (size_t)len);
       fsync(fd);
    }
@@ -235,12 +277,14 @@ static int home_main(int argc, const char **argv)
 
 static uint32_t home_note(void *arg)
 {
+   sHomeStage = (const char *)arg;
    port_home_log("%s on CPU%d (game %s)", (const char *)arg, (int)OSGetCoreId(), port_paused ? "paused" : "running");
    return 0;
 }
 
 static uint32_t home_release(void *arg)
 {
+   sHomeStage = arg ? "release late" : "release early";
    port_home_log("release callback (%s) on CPU%d", arg ? "late" : "early", (int)OSGetCoreId());
    if (port_paused) return 0;
    port_paused = 1;
@@ -257,12 +301,58 @@ static uint32_t home_release(void *arg)
 
 static uint32_t home_acquire(void *arg)
 {
+   sHomeStage = arg ? "acquire late" : "acquire early";
    port_home_log("acquire callback (%s) on CPU%d", arg ? "late" : "early", (int)OSGetCoreId());
    if (!port_paused) return 0;
    if (sGameSuspended) { OSResumeThread(&sGameThread); sGameSuspended = 0; }
    port_paused = 0;
    port_home_log("resumed");
    return 0;
+}
+
+// ---------------------------------------------------------------------------------------
+// Closing the game. main() used to return: the C library then closes every file, frees the heap and disconnects the SD
+// card while our threads on the other cores still use them. The console once froze there (test 35). So: first the
+// threads that write stop, then the system's own exit is called, without that clean-up; the system frees everything.
+// ---------------------------------------------------------------------------------------
+volatile int port_closing;
+volatile uint8_t port_closed[CLOSE_COUNT];
+static int sExitFd = -1; // sd:/rayman/home_exit.txt: open from the start, so closing needs no heap and no locks of others
+
+static void exit_log_init(void)
+{
+   remove("fs:/vol/external01/rayman/home_exit_prev.txt");
+   rename("fs:/vol/external01/rayman/home_exit.txt", "fs:/vol/external01/rayman/home_exit_prev.txt");
+   sExitFd = open("fs:/vol/external01/rayman/home_exit.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+}
+static void exit_log(const char *what)
+{
+   static char line[160] __attribute__((aligned(64)));
+   if (sExitFd < 0) return;
+   int len = snprintf(line, sizeof(line), "%8u ms  %s (stopped: log %d, trace %d, watchdog %d; game %s, renderer %s)\n", (unsigned)OSTicksToMilliseconds(OSGetSystemTime()),
+                      what, port_closed[CLOSE_LOG], port_closed[CLOSE_TRACE], port_closed[CLOSE_WATCH], port_game_parked ? "parked" : "not parked",
+                      port_render_parked ? "parked" : "running");
+   write(sExitFd, line, (size_t)len);
+   fsync(sExitFd);
+}
+
+static void close_game(void)
+{
+   exit_log("1 closing");
+   port_paused = 1; // the game and the renderer stop at their next frame
+   port_ax_close();
+   port_closing = 1;
+   for (int i = 0; i < 200; i++) { // 1 s at most
+      int n = 0;
+      for (int k = 0; k < CLOSE_COUNT; k++) n += port_closed[k];
+      if (n == CLOSE_COUNT && port_render_parked) break;
+      OSSleepTicks(OSMillisecondsToTicks(5));
+   }
+   exit_log("2 threads stopped");
+   WHBProcShutdown();
+   exit_log("3 to the system");
+   close(sExitFd);
+   RPLWRAP(exit)(0);
 }
 
 int main(int argc, char **argv)
@@ -303,6 +393,8 @@ int main(int argc, char **argv)
    OSSetThreadName(&sGameThread, "Rayman game");
    OSResumeThread(&sGameThread);
    home_log_init();
+   exit_log_init();
+   sMainThread = OSGetCurrentThread();
    OSCreateThread(&sHomeThread, (OSThreadEntryPointFn)home_main, 0, NULL, sHomeStack + sizeof(sHomeStack), sizeof(sHomeStack), 20, OS_THREAD_ATTRIB_AFFINITY_CPU2);
    OSSetThreadName(&sHomeThread, "Rayman HOME trace");
    OSResumeThread(&sHomeThread);
@@ -323,13 +415,13 @@ int main(int argc, char **argv)
    // thread on CPU1 cannot freeze the screen. The main thread only serves ProcUI.
    while (WHBProcIsRunning()) {
       static int wasFg = 1;
+      sMainLoops++;
       int fg = ProcUIInForeground();
       if (fg != wasFg) { port_home_log("main loop: %s", fg ? "foreground again" : "in background"); wasFg = fg; }
       OSSleepTicks(OSMillisecondsToTicks(100));
+      if (sMainLoops == 150 && port_cfg("exittest")) break; // to try closing without the HOME Menu
    }
    port_home_log("main loop ended (exit requested)");
-
-   port_screen_free();
-   WHBProcShutdown();
+   close_game();
    return 0;
 }
