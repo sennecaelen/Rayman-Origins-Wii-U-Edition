@@ -696,7 +696,6 @@ void wii_OSCancelAlarm(void *wiiAlarm)
 // ---------------------------------------------------------------------------------------
 // System settings (SC): values a Wii in English, 16:9, 60 Hz, progressive, stereo returns.
 // ---------------------------------------------------------------------------------------
-uint8_t wii_SCGetLanguage(void) { return 1; }       // SC_LANG_ENGLISH
 uint8_t wii_SCGetAspectRatio(void) { return 1; }    // SC_ASPECT_RATIO_16x9
 uint8_t wii_SCGetEuRgb60Mode(void) { return 1; }    // 60 Hz
 uint8_t wii_SCGetProgressiveMode(void) { return 1; }

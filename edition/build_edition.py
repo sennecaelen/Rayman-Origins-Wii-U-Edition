@@ -19,10 +19,11 @@ sys.path.insert(0, HERE)
 DOL = '0a2b590b87adfd696320f9e41d6653d99c1dbf39'
 NAME, SHORT, AUTHOR = 'Rayman Origins: Wii U Edition', 'Rayman Origins', 'PeperNuts port'
 FILMS = ('intro', 'cine_fin', 'rolling_demo')  # the PC version's, 720p; same film, same name
-STEPS = ('decomp', 'game', 'rpx', 'textures', 'art', 'sd', 'title', 'wup')
+STEPS = ('decomp', 'game', 'textures', 'art', 'rpx', 'sd',  # art before rpx: the program is built with the GamePad picture's layout
+         'title', 'wup')
 
 ABOUT = {'decomp': 'Taking the Wii game apart', 'game': 'Preparing its code for the Wii U', 'rpx': 'Building the program', 'textures': 'HD textures',
-         'art': 'Buttons, title and boot sound', 'sd': 'Files for the SD card', 'title': 'Files for the Wii U Menu title', 'wup': 'Packing the title'}
+         'art': 'Buttons, title, GamePad screen and boot sound', 'sd': 'Files for the SD card', 'title': 'Files for the Wii U Menu title', 'wup': 'Packing the title'}
 
 
 def stop(text):
@@ -164,6 +165,7 @@ def game(P, a):
 
 
 def rpx(P, a):
+    if not os.path.exists(os.path.join(P.WORK, 'gx_pad_tab.h')): stop('run the step "art" first: it makes gx_pad_tab.h')
     import steps; logged(P, 'rpx', steps.rpx)
 
 
@@ -175,6 +177,7 @@ def art(P, a):
     d = os.path.join(P.WORK, 'art'); os.makedirs(d, exist_ok=True)
     script('art/draw.py', d); script('art/banner.py', d)
     script('art/pack_own.py', d, os.path.join(P.WORK, 'mods', 'hd', 'own.hd'))
+    script('art/pad_screen.py', d, os.path.join(P.WORK, 'mods', 'hd', 'own.hd'), os.path.join(P.WORK, 'gx_pad_tab.h'))
     script('art/boot_sound.py', os.path.join(d, 'bootSound.btsnd'))
 
 
@@ -186,6 +189,8 @@ def mods(P, a, root):
     loc = os.path.join(root, 'localisation', 'localisation.loc'); os.makedirs(os.path.dirname(loc), exist_ok=True)
     run([sys.executable, '-I', os.path.join(P.ROOT, 'port', 'tools', 'loc_patch.py'),
          os.path.join(P.DISC, 'files', 'localisation', 'localisation.loc'), loc])
+    run([sys.executable, '-I', os.path.join(P.ROOT, 'port', 'tools', 'menu_patch.py'),  # the Controls page
+         os.path.join(P.DISC, 'files', 'menus_WII.ipk'), os.path.join(root, 'menus_WII.ipk')])
 
 
 def files(P, root, leave_out=()):

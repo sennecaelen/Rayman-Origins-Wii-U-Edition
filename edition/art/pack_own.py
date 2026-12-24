@@ -33,13 +33,17 @@ def block(b):
 def dxt5(d, w, h):
     return b''.join(block(b''.join(d[((y + j) * w + x) * 4:((y + j) * w + x + 4) * 4] for j in range(4))) for y in range(0, h, 4) for x in range(0, w, 4))
 items = []
-for name, ar in (('wii_pad_buttons', 'bootsequence'), ('icon_classic', 'menus')):
+for name, ar in (('wii_pad_buttons', 'bootsequence'), ('icon_nunchuk', 'menus'), ('icon_classic', 'menus'), ('icon_sideway', 'menus')):
     path = paths.wii(ar); ix = ipk.index(path)[0]; d = ipk.read(path, ix[[k for k in ix if k.endswith(name + '.tga.ckd')][0]])
     h, w = struct.unpack_from('>II', d, 12); half = (len(d) - 128) // 2; size = w * h // 2
     W, H = struct.unpack('>II', open('%s/%s.png' % (SRC, name), 'rb').read(24)[16:]); assert W * h == w * H
     data, n = b'', 0
     while min(W, H) >> n >= 32: data += dxt5(rgba('%s/%s.png' % (SRC, name), W >> n, H >> n), W >> n, H >> n); n += 1
     items.append((fnv(d[128:128 + size]), fnv(d[128 + half:128 + half + size]), w, h, W, H, 3, n, data)); print(name, w, h, '->', W, H, n, 'levels', len(data), '%08x %08x' % items[-1][:2])
+# the GamePad, drawn instead of the Pro Controller's picture (gx_render.c)
+p = '%s/icon_gamepad.png' % SRC; W, H = struct.unpack('>II', open(p, 'rb').read(24)[16:]); assert (W, H) == (1024, 1024)
+data = b''.join(dxt5(rgba(p, W >> n, H >> n), W >> n, H >> n) for n in range(6))
+items.append((0x57495550, 0, 0, 0, W, H, 3, 6, data)); print('icon_gamepad', W, H)
 # the banner under the logo: no texture of the game's, the port draws it itself (gx_banner.h)
 p = '%s/banner.png' % SRC; W, H = struct.unpack('>II', open(p, 'rb').read(24)[16:]); assert (W, H) == (1024, 256)
 data = b''.join(dxt5(rgba(p, W >> n, H >> n), W >> n, H >> n) for n in range(4))

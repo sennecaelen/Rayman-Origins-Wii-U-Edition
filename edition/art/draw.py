@@ -1,5 +1,5 @@
-"""Draws our own HD pictures: the button sheet (1024x512) and the Wii U Pro Controller (1024x1024), as SVG,
-turned into PNG by Edge without a window. Places are the Wii textures' own, times four.
+"""Draws our own HD pictures: the button sheet (1024x512) and the Wii U Pro Controller, GamePad and Nunchuk (1024x1024) and
+the sideways Wii Remote (1024x256), as SVG, turned into PNG by Edge without a window. Places are the Wii textures' own, times four.
 usage: draw.py <folder for the svg and png files>"""
 import base64, os, struct, subprocess, sys
 OUT = os.path.abspath(sys.argv[1]); os.makedirs(OUT, exist_ok=True)
@@ -64,6 +64,53 @@ q += [face(446, 430, 19), face(512, 430, 23), face(578, 430, 19), face(512, 520,
 q += ['<rect x="%g" y="596" width="13" height="13" rx="3" fill="%s"/>' % (x, D) for x in (463, 491, 519, 547)]
 q += ['<path d="M441,330 L452,364 L464,336 L476,364 L487,330 M500,344 V365 M517,344 V365 M543,330 V352 C543,369 575,369 575,352 V330" fill="none" stroke="%s" stroke-width="8.5" stroke-linejoin="round"/><circle cx="500" cy="332" r="5" fill="%s"/><circle cx="517" cy="332" r="5" fill="%s"/>' % (D, D, D)]
 P['icon_classic'] = (1024, 1024, svg(1024, 1024, F % (.009, 9) + '<g filter="url(#h)">' + ''.join(q) + '</g>'))
+# The Wii U GamePad, for the same place: shown while a player uses it.
+def mirror(f, x, y): return f(x, y) + f(1024 - x, y)
+WIIU = '<g transform="translate(%g,%g) scale(%g)"><path d="M441,330 L452,364 L464,336 L476,364 L487,330 M500,344 V365 M517,344 V365 M543,330 V352 C543,369 575,369 575,352 V330" fill="none" stroke="%s" stroke-width="8.5" stroke-linejoin="round"/><circle cx="500" cy="332" r="5" fill="%s"/><circle cx="517" cy="332" r="5" fill="%s"/></g>'
+def small(x, y): return '<g transform="translate(%g,%g) scale(.8)">%s</g>' % (x, y, knob(0, 0))
+side = 'M512,262 L250,262 C176,262 112,276 74,316 C38,354 24,430 20,520 C16,614 24,704 58,748 C84,782 128,790 190,790 L512,790'
+slab = side + ' L834,790 C896,790 940,782 966,748 C1000,704 1008,614 1004,520 C1000,430 986,354 950,316 C912,276 848,262 774,262 Z'
+q = [both(line('M92,300 C112,244 168,222 246,220 C286,219 312,226 322,240 L334,270 L110,330 Z')),        # L / R
+     line(slab, 10), both(line('M70,342 C112,298 176,288 250,288 L512,288', 6, 'none')),                   # edge of the front
+     both(line('M44,690 C62,744 104,764 176,765', 6, 'none')),
+     '<rect x="246" y="330" width="532" height="352" rx="20" fill="#fff" stroke="%s" stroke-width="8"/>' % D,   # screen
+     '<rect x="276" y="358" width="472" height="296" rx="5" fill="%s"/><rect x="286" y="368" width="452" height="276" rx="2" fill="#fff"/>' % D,
+     line('M330,612 L470,400 M392,612 L532,400', 6, 'none'),                                               # shine
+     mirror(small, 144, 408), face(512, 309, 11)]
+c = 'M118,510 L170,510 L170,556 L218,556 L218,608 L170,608 L170,654 L118,654 L118,608 L70,608 L70,556 L118,556 Z'
+q += [line(c, 7), '<path d="M118,510 H170 V523 H118 Z M70,556 H118 V568 H70 Z M170,556 H218 V568 H170 Z" fill="%s"/>' % D]
+q += [face(880, 530, 32), face(880, 636, 32), face(827, 583, 32), face(933, 583, 32)]
+q += [face(822, 688, 15), face(822, 734, 15), face(512, 734, 24), face(690, 734, 13), face(744, 734, 13), WIIU % (-105, 456, .8, D, D, D)]
+q += ['<rect x="%g" y="%g" width="9" height="9" rx="3" fill="%s"/>' % (x, y, D) for x in (110, 134, 158) for y in (700, 722)]
+P['icon_gamepad'] = (1024, 1024, svg(1024, 1024, F % (.009, 9) + '<g filter="url(#h)">' + ''.join(q) + '</g>'))
+# The Wii Remote held sideways, everything where the game's own small picture has it.
+q = [line('M62,14 H966 C986,14 996,24 996,44 V204 C996,224 986,234 966,234 H62 C42,234 32,224 32,204 V44 C32,24 42,14 62,14 Z', 10),
+     line('M46,206 C48,216 54,221 66,221 H962 C974,221 980,216 982,206', 5, 'none')]
+c = 'M141,68 L175,68 L175,109 L216,109 L216,143 L175,143 L175,184 L141,184 L141,143 L100,143 L100,109 L141,109 Z'
+q += [line(c, 7), '<path d="M141,68 H175 V79 H141 Z M100,109 H141 V119 H100 Z M175,109 H216 V119 H175 Z" fill="%s"/>' % D]
+q += [face(74, 194, 19), face(306, 127, 45), face(471, 62, 19), face(471, 126, 19), face(471, 190, 19), face(718, 127, 25), face(821, 127, 25)]
+q += ['<rect x="%g" y="%g" width="17" height="8" rx="3" fill="%s"/>' % (x, y, D) for x in (540, 570, 600, 630) for y in (98, 114, 130, 146)]
+q += ['<rect x="908" y="%g" width="12" height="12" rx="3" fill="%s"/>' % (y, D) for y in (58, 100, 142, 184)]
+q += ['<g transform="translate(955,126) rotate(-90) scale(.78) translate(-479,-347)"><path d="M441,330 L452,364 L464,336 L476,364 L487,330 M500,344 V365 M517,344 V365" fill="none" stroke="%s" stroke-width="8.5" stroke-linejoin="round"/><circle cx="500" cy="332" r="5" fill="%s"/><circle cx="517" cy="332" r="5" fill="%s"/></g>' % (D, D, D)]
+P['icon_sideway'] = (1024, 256, svg(1024, 256, F % (.009, 5) + '<g filter="url(#h)">' + ''.join(q) + '</g>'))
+# The Wii Remote with its Nunchuk, after the game's own small picture.
+cable = 'M326,606 C338,700 318,740 290,800 C262,862 244,905 270,940 C304,984 420,991 520,991 C600,991 660,984 712,962'
+q = ['<path d="%s" fill="none" stroke="%s" stroke-width="38"/><path d="%s" fill="none" stroke="#fff" stroke-width="20"/>' % (cable, D, cable),
+     line('M238,150 L262,160 L232,218 L205,208 Z', 9), line('M218,124 L238,127 L192,229 L174,211 Z', 9),            # stick
+     line('M346,104 C362,86 392,92 400,112 L396,134 Z', 9), line('M408,166 C432,155 451,163 458,184 L466,211 C464,226 452,232 436,234 Z', 9),  # C, Z
+     line('M294,584 L346,566 L354,604 L306,618 Z', 9),
+     line('M312,96 C340,92 376,114 412,164 L438,233 L456,238 L452,254 C410,270 380,284 378,310 C374,370 392,420 390,470 C388,530 372,554 340,567 L300,580 C284,585 268,580 254,560 C220,500 204,420 204,340 C204,250 226,190 262,144 C280,120 294,101 312,96 Z', 10),
+     line('M252,318 C248,420 270,500 298,574', 6, 'none'), line('M346,106 C324,126 308,148 298,170', 6, 'none'),
+     line('M734,84 L900,98 C914,99 920,106 922,118 L934,184 L832,890 C828,908 818,916 800,914 L642,898 C628,896 620,888 616,878 L602,838 L706,108 C709,92 718,84 734,84 Z', 10),
+     line('M904,138 L808,838 C804,852 796,858 782,856 L626,842', 6, 'none'),
+     '<g transform="translate(794,200) rotate(7)">' + line('M-19,-54 H19 V-19 H54 V19 H19 V54 H-19 V19 H-54 V-19 H-19 Z', 7) +
+     '<path d="M-19,-54 H19 V-43 H-19 Z M-54,-19 H-19 V-9 H-54 Z M19,-19 H54 V-9 H19 Z" fill="%s"/></g>' % D]
+q += [face(743, 124, 21), face(773, 329, 43), face(696, 456, 18), face(755, 459, 22), face(819, 464, 18), face(728, 640, 28), face(718, 712, 28)]
+q += ['<rect x="%g" y="%g" width="10" height="14" rx="3" fill="%s"/>' % (720 + 17 * i - 3 * j + 0.5, 511 + 21 * j + 1.5 * i, D) for i in range(4) for j in range(4)]
+q += ['<rect x="%g" y="%g" width="12" height="12" rx="3" fill="%s"/>' % (x - 6, y - 6, D) for x, y in ((644, 768), (688, 772), (733, 776), (778, 780))]
+q += ['<g transform="translate(708,815) rotate(5) scale(.72) translate(-479,-347)"><path d="M441,330 L452,364 L464,336 L476,364 L487,330 M500,344 V365 M517,344 V365" fill="none" stroke="%s" stroke-width="8.5" stroke-linejoin="round"/><circle cx="500" cy="332" r="5" fill="%s"/><circle cx="517" cy="332" r="5" fill="%s"/></g>' % (D, D, D),
+      line('M666,870 L746,880 L764,912 L742,975 L718,966 L662,954 Z', 9), line('M746,880 L720,964', 6, 'none'), line('M682,920 L685,897 L724,902 L720,922', 7, 'none')]
+P['icon_nunchuk'] = (1024, 1024, svg(1024, 1024, F % (.009, 7) + '<g filter="url(#h)"><g transform="translate(-24,-24)">' + ''.join(q) + '</g></g>'))
 for n, (w, h, x) in P.items():
     f = os.path.join(OUT, n); open(f + '.svg', 'w').write(x)
     open(f + '.html', 'w').write('<body style="margin:0;background:transparent;overflow:hidden">' + x)

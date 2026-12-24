@@ -22,10 +22,12 @@
 #include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
+#include <unistd.h>
+#include <fcntl.h>
 
 #include "port.h"
 
-#define PORT_VERSION "first-boot 81 + 720p test 21"
+#define PORT_VERSION "Wii U Edition v1.1"
 #define GAME_STACK_SIZE (4u << 20)
 
 // Read by the patched game code in place of the Wii's 0x800000F8.
@@ -207,6 +209,30 @@ static void home_log_init(void)
    sSdLogReady = 1;
 }
 
+// While the HOME Menu is open the console stops all threads on CPU0 and CPU1. This one, on CPU2, goes on: it shows
+// whether the console itself is still alive. In a file of its own that stays open, as a thread that was stopped can
+// hold the locks of the other one and of the heap.
+static OSThread sHomeThread __attribute__((aligned(16)));
+static uint8_t sHomeStack[0x4000] __attribute__((aligned(16)));
+static int home_main(int argc, const char **argv)
+{
+   int fd = open("fs:/vol/external01/rayman/home_bg.txt", O_WRONLY | O_CREAT | O_TRUNC, 0666);
+   static char line[160] __attribute__((aligned(64)));
+   int n = 0;
+   if (fd < 0) return 0;
+   for (;;) {
+      OSSleepTicks(OSMillisecondsToTicks(500));
+      if (!port_paused) { n = 0; continue; }
+      if (n++ >= 60) continue;
+      int len = snprintf(line, sizeof(line), "%8u ms  background %d: foreground %d, renderer %s, game %s, own GamePad screen %d\n",
+                         (unsigned)OSTicksToMilliseconds(OSGetSystemTime()), n, (int)ProcUIInForeground(), port_render_parked ? "parked" : "running",
+                         port_game_parked ? "parked" : "not parked", port_pad_screen());
+      write(fd, line, (size_t)len);
+      fsync(fd);
+   }
+   return 0;
+}
+
 static uint32_t home_note(void *arg)
 {
    port_home_log("%s on CPU%d (game %s)", (const char *)arg, (int)OSGetCoreId(), port_paused ? "paused" : "running");
@@ -223,7 +249,9 @@ static uint32_t home_release(void *arg)
    // itself at its next frame (VIWaitForRetrace); only the GPU and the sound have to be idle.
    for (int i = 0; i < 200 && !port_render_parked; i++) OSSleepTicks(OSMillisecondsToTicks(5));
    extern volatile const char *gx_render_step;
-   port_home_log("paused (renderer %s, step %s)", port_render_parked ? "parked" : "NOT parked", (const char *)gx_render_step);
+   extern volatile uint32_t port_park_swaps, port_park_flips, port_park_ms;
+   port_home_log("paused (renderer %s, step %s), pictures queued %u shown %u after %u ms, own GamePad screen %d", port_render_parked ? "parked" : "NOT parked", (const char *)gx_render_step,
+                 (unsigned)port_park_swaps, (unsigned)port_park_flips, (unsigned)port_park_ms, port_pad_screen());
    return 0;
 }
 
@@ -275,6 +303,9 @@ int main(int argc, char **argv)
    OSSetThreadName(&sGameThread, "Rayman game");
    OSResumeThread(&sGameThread);
    home_log_init();
+   OSCreateThread(&sHomeThread, (OSThreadEntryPointFn)home_main, 0, NULL, sHomeStack + sizeof(sHomeStack), sizeof(sHomeStack), 20, OS_THREAD_ATTRIB_AFFINITY_CPU2);
+   OSSetThreadName(&sHomeThread, "Rayman HOME trace");
+   OSResumeThread(&sHomeThread);
    if (port_cfg("nohome")) {
       OSEnableHomeButtonMenu(FALSE);
    } else {

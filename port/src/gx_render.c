@@ -12,6 +12,7 @@
 #include <coreinit/memdefaultheap.h>
 #include <coreinit/semaphore.h>
 #include <stdlib.h>
+#include <coreinit/core.h>
 #include <coreinit/thread.h>
 #include <coreinit/time.h>
 #include <gx2/clear.h>
@@ -255,6 +256,83 @@ static const char kBlitPS[] =
 static GX2VertexShader *(*glslVS)(const char *, char *, int, int);
 static GX2PixelShader *(*glslPS)(const char *, char *, int, int);
 
+// CafeGLSL ends a compile with GX2Invalidate(CPU | SHADER), which writes a GPU command. Only the render thread may do
+// that: from another core, while the render thread was in GX2SwapScanBuffers, it crashed (test 26, 33 minutes in). Just
+// before it, the compiler asks for memory for the finished shader, aligned to 256. There it now waits until the render
+// thread stands still between two frames, which stays there until the compile is done.
+// Both compiling threads also run on the render thread's core, CPU2, below its priority: after a visit to the HOME
+// Menu the same call from CPU0 crashed at the first new shader, every time (tests 26, 32 and 33), while before a visit
+// it never did. Moving a running thread there for the last part does nothing on the console (test 33), only in Cemu.
+static uint32_t sGlslCore;
+static MEMAllocFromDefaultHeapExFn sAllocEx;
+static OSThread *volatile sGlslThread;             // compiling now
+static volatile int sGlslGate;                     // 0 closed, 1 the compiler waits, 2 the render thread stands still
+static OSTime sGlslGateT;
+
+static void *glsl_alloc(uint32_t size, int32_t align)
+{
+   if (align == 256 && sGlslThread && OSGetCurrentThread() == sGlslThread && !sGlslGate) {
+      sGlslGate = 1;
+      while (sGlslGate != 2) OSSleepTicks(OSMicrosecondsToTicks(200));
+      sGlslCore = OSGetCoreId();
+   }
+   return sAllocEx(size, align);
+}
+
+static void glsl_begin(int32_t *prio)
+{
+   if (!sAllocEx) {
+      sAllocEx = MEMAllocFromDefaultHeapEx;
+      __asm__ volatile("sync" ::: "memory");
+      MEMAllocFromDefaultHeapEx = glsl_alloc; // a variable of coreinit's, which the compiler uses as well
+   }
+   OSThread *t = OSGetCurrentThread();
+   *prio = OSGetThreadPriority(t);
+   sGlslThread = t;
+}
+
+static void glsl_end(int32_t prio)
+{
+   sGlslThread = NULL;
+   if (sGlslGate == 2) {
+      __asm__ volatile("sync" ::: "memory");
+      sGlslGate = 0;
+   }
+   OSSetThreadPriority(OSGetCurrentThread(), prio);
+}
+
+static GX2PixelShader *compile_ps(const char *src, char *log, int size)
+{
+   int32_t prio;
+   glsl_begin(&prio);
+   GX2PixelShader *ps = glslPS(src, log, size, 0);
+   glsl_end(prio);
+   return ps;
+}
+
+static GX2VertexShader *compile_vs(const char *src, char *log, int size)
+{
+   int32_t prio;
+   glsl_begin(&prio);
+   GX2VertexShader *vs = glslVS(src, log, size, 0);
+   glsl_end(prio);
+   return vs;
+}
+
+// The render thread, between two frames.
+static void glsl_gate(void)
+{
+   if (sGlslGate != 1) return;
+   OSThread *t = sGlslThread;
+   if (t) OSSetThreadPriority(t, 8); // before the GX worker, for this moment: this thread waits for it
+   sGlslGateT = OSGetSystemTime();
+   __asm__ volatile("sync" ::: "memory");
+   sGlslGate = 2;
+   while (sGlslGate == 2) OSSleepTicks(OSMicrosecondsToTicks(50));
+   static int logged;
+   if (logged++ < 60) WHBLogPrintf("[gfx] stood still %u us for a new shader, finished on CPU%u", (unsigned)OSTicksToMicroseconds(OSGetSystemTime() - sGlslGateT), (unsigned)sGlslCore);
+}
+
 static int glsl_init(void)
 {
    OSDynLoad_Module m;
@@ -292,10 +370,10 @@ static int compile(WHBGfxShaderGroup *g, const char *vs, const char *ps, const c
    OSTime t0 = OSGetSystemTime();
    WHBLogPrintf("[gfx] compiling %s shaders", what);
    log[0] = 0;
-   g->vertexShader = glslVS(vs, log, sizeof(log), 0);
+   g->vertexShader = compile_vs(vs, log, sizeof(log));
    if (!g->vertexShader) { WHBLogPrintf("[gfx] %s vertex shader: %s", what, log); return 0; }
    log[0] = 0;
-   g->pixelShader = glslPS(ps, log, sizeof(log), 0);
+   g->pixelShader = compile_ps(ps, log, sizeof(log));
    if (!g->pixelShader) { WHBLogPrintf("[gfx] %s pixel shader: %s", what, log); return 0; }
    WHBLogPrintf("[gfx] %s shaders compiled (%u ms)", what, (unsigned)OSTicksToMilliseconds(OSGetSystemTime() - t0));
    return 1;
@@ -419,10 +497,12 @@ static WHBGfxShaderGroup sProbe;
 static int sHaveProbe;
 static WHBGfxShaderGroup sPlain;
 static int sHavePlain;
+#include "gx_pad_shader.h"
 static int compile_shaders(void)
 {
    int ok = compile(&sTev, kTevVS, kTevPS, "TEV") && compile(&sBlit, kBlitVS, kBlitPS, "blit");
    if (ok) sHavePlain = compile(&sPlain, kPlainVS, kPlainPS, "self-test");
+   if (ok) sHavePad = compile(&sPad, kPadVS, kPadPS, "GamePad");
    if (ok) sHaveProbe = compile(&sProbe, kProbeVS, kProbePS, "probe");
    return ok;
 }
@@ -788,8 +868,26 @@ static int icon_half(const GxTexKey *k)
 // What to draw a cached texture with: its HD version once that is there.
 static int sHdSkip; // the state shifts texels by an amount in the Wii texture's own pixels
 static int sLogo, sLogoDraw, sHdFrom, sHdTo; // gx_banner.h
+// own.hd has two pictures for the Classic Controller's: the Pro Controller, found as any other, and the GamePad.
+#define ICON_GAMEPAD_ID 0x57495550u // its "hash" (hd/own/pack.py)
+#define ICON_CLASSIC_ID 0xF865EA29u // icon_classic's colour half
+static int sIconPro = -1, sIconPad = -1; // numbers in sHdFile
+static void icons_init(void)
+{
+   for (uint32_t i = 0; i < sHdCount; i++) {
+      if (!sHdFile[i].own) continue;
+      if (sHdFile[i].hash[0] == ICON_CLASSIC_ID) sIconPro = (int)i;
+      if (sHdFile[i].hash[0] == ICON_GAMEPAD_ID) sIconPad = (int)i;
+   }
+   WHBLogPrintf("[hd] controller pictures: Pro Controller %d, GamePad %d", sIconPro, sIconPad);
+}
+
 static GX2Texture *entry_tex(TexEntry *e)
 {
+   if (e->hd && sIconPad >= 0 && port_icon_kind == 1 && (int)((e->hd - 1) / 2) == sIconPro) {
+      GX2Texture *b = sHdSkip ? NULL : hd_use((uint32_t)sIconPad * 2 + 1 + ((e->hd - 1) & 1), sFrame);
+      return b ? b : &e->tex;
+   }
    if (e->hd && (int)((e->hd - 1) / 2) == sLogo) {
       sLogoDraw = 1;
       if (sHdFrom == sLogo) {
@@ -832,8 +930,7 @@ static GX2Texture *get_texture(const GxTexKey *k)
             e->lastUsed = sFrame; sTexSlot[slot] = (uint16_t)i; return &e->tex;
          }
          if (e->key.width == k->width && e->key.height == k->height && e->key.fmt == k->fmt) {
-            extern volatile int port_pad_kind;
-            if (e->iconHalf && e->iconKind != port_pad_kind) e->checked = 0, e->hash ^= 1; // other controller: decode again
+            if (e->iconHalf && e->iconKind != port_icon_kind) e->checked = 0, e->hash ^= 1; // other controller: decode again
             // a copy of an animated texture (gx_core.c) is valid for the frame it was made in
             uint32_t snapLo, snapHi;
             gx_snapshot_ring(&snapLo, &snapHi);
@@ -885,9 +982,8 @@ static GX2Texture *get_texture(const GxTexKey *k)
    }
    GX2Texture *dec = tiled ? &stage : &e->tex;
    {
-      extern volatile int port_pad_kind;
       icons_load();
-      int half = icon_half(k), pad = port_pad_kind; // (was named 'kind', hiding the texture format kind)
+      int half = icon_half(k), pad = port_icon_kind; // (was named 'kind', hiding the texture format kind)
       GxTexKey src = *k;
       if (half && pad > 0 && pad < 3 && sIconData[pad]) src.image = (uint32_t)(sIconData[pad] + (half - 1) * ICON_HALF);
       decode_game_texture(dec, &src, kind);
@@ -1257,7 +1353,8 @@ static int spec_main(int argc, const char **argv)
          SpecProg *p = &sSpec[i];
          if (p->state != 0 || !p->src) continue;
          log[0] = 0;
-         GX2PixelShader *ps = glslPS(p->src, log, sizeof(log), 0);
+         OSTime t0 = OSGetSystemTime();
+         GX2PixelShader *ps = compile_ps(p->src, log, sizeof(log));
          if (ps) {
             p->oStage = uniform_offset(ps->uniformVars, ps->uniformVarCount, "uStage");
             p->oRegs = uniform_offset(ps->uniformVars, ps->uniformVarCount, "uRegs");
@@ -1271,7 +1368,8 @@ static int spec_main(int argc, const char **argv)
                if (e > end) end = e;
             }
             p->size = end ? end : 16;
-            WHBLogPrintf("[spec] #%d %s: %u bytes of code", i, p->simple ? "short" : "old", (unsigned)ps->size);
+            WHBLogPrintf("[spec] #%d %s: %u bytes of code, %u ms", i, p->simple ? "short" : "old", (unsigned)ps->size,
+                         (unsigned)OSTicksToMilliseconds(OSGetSystemTime() - t0));
             p->ps = ps;
             __asm__ volatile("sync" ::: "memory");
             p->state = 1;
@@ -1296,7 +1394,7 @@ static void spec_start(void)
    OSInitSemaphore(&sSpecSem, 0);
    uint8_t *stack = MEMAllocFromDefaultHeapEx(SHADER_STACK, 16);
    if (!stack || !OSCreateThread(&sSpecThread, (OSThreadEntryPointFn)spec_main, 0, NULL, stack + SHADER_STACK, SHADER_STACK, 20,
-                                 OS_THREAD_ATTRIB_AFFINITY_CPU0)) {
+                                 OS_THREAD_ATTRIB_AFFINITY_CPU2)) {
       sSpecOn = 0;
       return;
    }
@@ -1916,6 +2014,7 @@ static void res_choose(void)
 }
 
 #include "gx_banner.h"
+#include "gx_pad.h"
 
 static void play_game(GxPacket *pk)
 {
@@ -2027,7 +2126,7 @@ static int shader_main(int argc, const char **argv)
       if (!src) break;
       fread(src, 1, 16383, f);
       fclose(f);
-      GX2PixelShader *ps = glslPS(src, log, sizeof(log), 0);
+      GX2PixelShader *ps = compile_ps(src, log, sizeof(log));
       WHBLogPrintf("[spectest] %d: %u bytes, %u registers %s", i, ps ? (unsigned)ps->size : 0, ps ? (unsigned)(ps->regs.sq_pgm_resources_ps & 255) : 0, log);
       free(src);
    }
@@ -2042,7 +2141,7 @@ void port_shaders_prepare(void)
    if (!glsl_init()) { sShaderDone = 1; return; } // load on the main thread itself, like CafeGLSL's samples
    uint8_t *stack = MEMAllocFromDefaultHeapEx(SHADER_STACK, 16);
    if (stack && OSCreateThread(&sShaderThread, (OSThreadEntryPointFn)shader_main, 0, NULL, stack + SHADER_STACK,
-                               SHADER_STACK, 16, OS_THREAD_ATTRIB_AFFINITY_CPU1)) {
+                               SHADER_STACK, 20, OS_THREAD_ATTRIB_AFFINITY_CPU2)) {
       OSSetThreadName(&sShaderThread, "Rayman shaders");
       OSResumeThread(&sShaderThread);
       int ret;
@@ -2071,6 +2170,7 @@ GX2TVScanMode __wrap_GX2GetSystemTVScanMode(void)
    return big && !port_cfg("tv1080") ? GX2_TV_SCAN_MODE_720P : m;
 }
 
+volatile uint32_t port_park_swaps, port_park_flips, port_park_ms; // when it stopped for the HOME Menu (main.c)
 static int render_main(int argc, const char **argv)
 {
    if (port_cfg("efb1x")) sEfbX = sEfbY = 1.0f;
@@ -2123,6 +2223,8 @@ static int render_main(int argc, const char **argv)
                uint32_t swaps, flips;
                OSTime lf, lv;
                GX2GetSwapStatus(&swaps, &flips, &lf, &lv);
+               port_park_swaps = swaps; port_park_flips = flips;
+               port_park_ms = (uint32_t)OSTicksToMilliseconds(OSGetSystemTime() - w0);
                if (flips >= swaps || OSGetSystemTime() - w0 > OSMillisecondsToTicks(100)) break;
                OSSleepTicks(OSMicrosecondsToTicks(500));
             }
@@ -2139,7 +2241,8 @@ static int render_main(int argc, const char **argv)
          if (sEfbMem1 > 0) efb_alloc(); // WHBGfx rebuilt its MEM1 heap
       }
       port_render_parked = 0;
-      if (sShaderDone && sCompiled && !sHaveShaders && !sCfgNoEfb) { sHaveShaders = finish_shaders(); if (sHaveShaders) { selftest_init(); spec_start(); hd_init(); banner_init(); } }
+      glsl_gate();
+      if (sShaderDone && sCompiled && !sHaveShaders && !sCfgNoEfb) { sHaveShaders = finish_shaders(); if (sHaveShaders) { selftest_init(); spec_start(); hd_init(); banner_init(); icons_init(); pad_init(); } }
       static GxPacket idle = {.black = 1};
       static OSTime tw0; // from the first look for a packet: the tries that find none count as waiting too
       if (!tw0) tw0 = OSGetSystemTime();
@@ -2247,7 +2350,7 @@ static int render_main(int argc, const char **argv)
       WHBGfxBeginRenderDRC();
       WHBGfxClearColor(0, 0, 0, 1);
       if (padLog) port_blit(&pad, &drc->surface, 0, 0);
-      else if (sHaveShaders && !pk->black) present_tv(pk);
+      else if (sHaveShaders && !pad_draw(0)) { if (!pk->black) present_tv(pk); pad_draw(1); }
       WHBGfxFinishRenderDRC();
       gx_render_step = "finish";
       OSTime tf0 = OSGetSystemTime();

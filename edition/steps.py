@@ -121,7 +121,7 @@ def rpx():
               '-ffunction-sections', '-fno-builtin-printf', '-Wall', '-Wshadow',
               '-Werror=implicit-function-declaration',
               '-isystem', os.path.join(DKP, 'wut', 'include'),
-              '-D__WIIU__', '-D__WUT__', '-DESPRESSO', '-I' + src]
+              '-D__WIIU__', '-D__WUT__', '-DESPRESSO', '-I' + src, '-I' + WORK]  # WORK: gx_pad_tab.h
     files = [os.path.join(src, f) for f in sorted(os.listdir(src)) if f.endswith(('.c', '.S'))] + [stubs]
 
     def compile_one(f):
@@ -134,7 +134,7 @@ def rpx():
         if w.strip():
             print(w.strip()[:1500])
     elf = os.path.join(OUT, 'rayman.elf')
-    _, w = run([tool('ld'), '-T', os.path.join(PORT, 'rayman.ld'), '--gc-sections', '-u', 'port_loc_gettext', '-u', 'port_bink_alloc', '-u', 'port_bink_free', '-u', 'port_bink_draw', '-u', 'port_bink_do_frame',
+    _, w = run([tool('ld'), '-T', os.path.join(PORT, 'rayman.ld'), '--gc-sections', '-u', 'port_loc_gettext', '-u', 'port_bink_alloc', '-u', 'port_bink_free', '-u', 'port_bink_draw', '-u', 'port_bink_do_frame', '-u', 'port_menu_show', '-u', 'port_menu_item', '-u', 'port_menu_sound', '-u', 'port_message_text', '-u', 'port_players', '-u', 'port_tag_data', '-u', 'port_tag_text', '-u', 'port_audio_path', '-u', 'port_audio_volume', '-u', 'port_item_text', '-u', 'port_menu_show_game', '-u', 'port_level_empty', '-u', 'port_lum_picked',
                 '-u', 'port_loc_template_gettext', '--emit-relocs', '--no-eh-frame-hdr', '--wrap=GX2GetSystemTVScanMode', '-z', 'nocopyreloc',
                 '-Map', os.path.join(OUT, 'rayman.map'), '-o', elf,
                 os.path.join(gcclib, 'ecrti.o'), os.path.join(gcclib, 'crtbegin.o'), *[o for o, _ in done],

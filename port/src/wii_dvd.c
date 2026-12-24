@@ -91,6 +91,13 @@ static void make_sd_path(char *out, size_t size, const char *discPath)
    snprintf(out, size, "%s/%s", DISC_ROOT, discPath);
 }
 
+FILE *port_disc_open(const char *discPath)
+{
+   char path[512];
+   make_sd_path(path, sizeof(path), discPath);
+   return fopen(path, "rb");
+}
+
 int32_t wii_DVDConvertPathToEntrynum(const char *path)
 {
    for (int32_t i = 0; i < sEntryCount; i++) {
