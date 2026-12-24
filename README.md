@@ -153,6 +153,7 @@ deleting the old one first, because deleting a title in System Settings can dele
 | *devkitPro is missing, or its Wii U tools are* | Do step 1.2 again, with the `pacman` command |
 | *No GameData\bundle_PC.ipk in that folder* | Choose the folder that has `GameData` in it. Is it there, but without that file? Then it is another version of the game |
 | *this is not Rayman Origins for Wii, Europe* | Your disc is from another region |
+| It stops at *Building the program*, with file names that start with `._` | You extracted the ZIP on a Mac, which adds hidden files. Copy the ZIP itself to the PC and extract it there |
 | The title does not install | The common key was most likely not right. Build it again, or use choice 2 |
 | The game is not in the Wii U Menu | Is Aroma on? Is the file at `wiiu/apps/rayman-origins.wuhb` on the SD card? |
 
@@ -165,7 +166,7 @@ add game files or keys.
 
 **Can I do it without the PC version?** No, the HD textures and films come from it.
 
-**Does it work on a Mac or Linux?** The build program is for Windows only.
+**Does it work on a Mac or Linux?** The build program is for Windows only. If you download it on a Mac, extract the ZIP on the PC.
 
 **Does it work in Cemu?** It is made for a real Wii U. We do not support Cemu.
 
