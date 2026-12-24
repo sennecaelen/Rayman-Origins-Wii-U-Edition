@@ -50,13 +50,16 @@ def find_ffmpeg(given=None):
 
 
 def find_ninja():
-    p = shutil.which('ninja')
-    if not p:
-        try:
-            import ninja; p = shutil.which('ninja', path=ninja.BIN_DIR)
-            if p: os.environ['PATH'] = ninja.BIN_DIR + os.pathsep + os.environ['PATH']
-        except (ImportError, AttributeError): pass
-    return p or ''
+    """A ninja for Windows. The one of MSYS2 or Cygwin (devkitPro puts its MSYS2 on PATH) gives its commands to a Unix
+    shell, which drops the backslashes: "can't open file ...toolsdownload_tool.py"."""
+    dirs = os.environ['PATH'].split(os.pathsep)
+    try:
+        import ninja; dirs.append(ninja.BIN_DIR)
+    except (ImportError, AttributeError, OSError): pass
+    for d in dirs:
+        d = d.strip('"'); p = os.path.join(d, 'ninja.exe' if os.name == 'nt' else 'ninja')
+        if d and os.path.isfile(p) and not any(os.path.exists(os.path.join(d, n)) for n in ('msys-2.0.dll', 'cygwin1.dll')): return p
+    return ''
 
 
 def extract(P, image):
@@ -149,7 +152,7 @@ def decomp(P, a):
     os.makedirs(os.path.dirname(dol), exist_ok=True)
     shutil.copyfile(os.path.join(P.DISC, 'sys', 'main.dol'), dol)
     run([sys.executable, 'configure.py'], cwd=d)
-    run(['ninja'], cwd=d)
+    run([find_ninja() or 'ninja'], cwd=d)
     with open(os.path.join(d, 'build', 'SOJP41', 'main.dol'), 'rb') as f:
         if hashlib.sha1(f.read()).hexdigest() != DOL: stop('the split game does not link back to the same main.dol')
     print('main.dol: OK')

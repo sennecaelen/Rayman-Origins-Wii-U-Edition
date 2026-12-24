@@ -100,7 +100,7 @@ You do not have to look for **ffmpeg**, **ninja** and **glslcompiler.rpl**: the 
 
 ### Step 2: build the game
 
-1. Download `Rayman-Origins-Wii-U-Edition-v1.1.2.zip` from the
+1. Download `Rayman-Origins-Wii-U-Edition-v1.1.3.zip` from the
    [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Take that file, not *Source code*.
 2. Right-click it and choose **Extract All**. Do not start anything from inside the ZIP file.
 3. Double-click **`Build Wii U Edition.bat`**. If Windows shows a warning, choose *More info* and *Run anyway*.
@@ -140,7 +140,7 @@ is the same game.
 
 The two keep their saves apart: an installed title does not see those of the SD card version (`sd:/rayman/save`).
 
-**Coming from an older version?** Build it again with v1.1.2: in the older ones the console could freeze when you closed the game. On the SD card, copy `wiiu` and `rayman` over the old ones and let
+**Coming from an older version?** Do you have v1.1.1 or older? Then build it again: the console could freeze when you closed the game. The game itself is the same in v1.1.2 and v1.1.3. On the SD card, copy `wiiu` and `rayman` over the old ones and let
 Windows replace the files; your saves in `rayman/save` stay. An installed title: install the new one over it, without
 deleting the old one first, because deleting a title in System Settings can delete its saves too.
 
@@ -154,6 +154,7 @@ deleting the old one first, because deleting a title in System Settings can dele
 | *No GameData\bundle_PC.ipk in that folder* | Choose the folder that has `GameData` in it. Is it there, but without that file? Then it is another version of the game |
 | *this is not Rayman Origins for Wii, Europe* | Your disc is from another region |
 | It stops at *Building the program*, with file names that start with `._` | You extracted the ZIP on a Mac, which adds hidden files. Copy the ZIP itself to the PC and extract it there |
+| *ninja failed*, with *can't open file ...toolsdownload_tool.py* | This was a mistake in v1.1.2 and older. Download the latest version |
 | The title does not install | The common key was most likely not right. Build it again, or use choice 2 |
 | The game is not in the Wii U Menu | Is Aroma on? Is the file at `wiiu/apps/rayman-origins.wuhb` on the SD card? |
 
