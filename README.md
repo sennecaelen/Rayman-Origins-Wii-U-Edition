@@ -52,39 +52,122 @@ the pause menu, and **Language** opens the language page.
 
 ## Make your own copy
 
-**You need**
+You need two versions of the game: the **Wii** version, which is the game itself, and the **PC** version, for the HD
+textures and films. The build program puts them together. You do not need to know how to program.
 
-- A Wii U with [Aroma](https://aroma.foryour.cafe/)
-- Your own **Rayman Origins for Wii, Europe (`SOJP41`)**, as a disc image (`.iso`, `.rvz`, `.wbfs`, ...). You make one from
-  your disc with a Wii or Wii U and [CleanRip](https://github.com/emukidid/cleanrip). Other regions do not work.
-- Your own **PC version** of Rayman Origins, for the HD textures and films (tested with the GOG version)
-- A PC with Windows 10 or 11, 15 GB of free space and [Python](https://www.python.org/downloads/) 3.10 or newer
-  (tick *Add python.exe to PATH* when you install it)
-- To install it on the Wii U Menu: the common key of your own Wii U. We cannot give it to you.
+### Which versions work?
 
-**Steps**
+| Version | Works? |
+|---|---|
+| Wii, **Europe** (`SOJP41`) | Yes, and it is the only Wii version that does |
+| Wii, USA or another region | No. The program stops and tells you |
+| PC, **GOG** | Yes, this is the one we use |
+| PC, **Steam** | It should. As far as we can check, it has the same files as the GOG version, but we have not built with it ourselves yet |
+| PC, **Ubisoft Connect** | Probably, but not tested. See the check below |
+| *Rayman Origins: Enhanced Edition* (2026) | Not supported. You need the original PC game from 2012 |
+
+**Check your PC version:** open the folder of the game and then the folder `GameData`. These four files must be in it:
+`bundle_PC.ipk` (about 2 GB), `intro.bik`, `cine_fin.bik` and `rolling_demo.bik`. The game only has to be installed; you
+do not have to start it.
+
+Did you build it with the Steam or Ubisoft version? Please [tell us](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues) if it worked.
+
+### What else you need
+
+- A Wii U with [Aroma](https://aroma.foryour.cafe/), and an SD card (FAT32) with 5 GB free
+- A PC with Windows 10 or 11 and 15 GB of free space
+- Your Wii disc as an image (`.iso`, `.rvz`, `.wbfs`, `.wia`, `.ciso` or `.gcz`). You make one from your own disc with a Wii or
+  Wii U and [CleanRip](https://github.com/emukidid/cleanrip)
+
+### Step 1: install the programs
+
+You do this only once.
+
+1. **Python** 3.10 or newer, from [python.org](https://www.python.org/downloads/). Tick **Add python.exe to PATH** in the first window
+   of the installer.
+2. **devkitPro**, with its Wii U tools:
+   1. Download the Windows installer from [devkitPro's Getting Started page](https://devkitpro.org/wiki/Getting_Started) and run it. Keep the folder
+      `C:\devkitPro`. There is no choice for the Wii U in the list; that is what the next step is for.
+   2. Open **MSys2** from the folder *devkitPro* in the Start menu. Type this and press Enter:
+
+      ```
+      pacman -S wiiu-dev
+      ```
+
+   3. Press Enter if it asks which packages you want (all of them), and then `Y`. Wait until it is done and close the window.
+
+You do not have to look for **ffmpeg**, **ninja** and **glslcompiler.rpl**: the build program offers to get them for you.
+
+### Step 2: build the game
 
 1. Download `Rayman-Origins-Wii-U-Edition-v1.1.zip` from the
-   [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest) and extract it to a folder.
-2. Double-click **`Build Wii U Edition.bat`**. Windows may warn about an unknown file: *More info*, *Run anyway*.
-3. Answer the questions. It checks what is missing (devkitPro, ffmpeg, ninja), helps you to install that, and asks for your
-   disc image, your PC version and what to make.
-4. Wait about 5 minutes. The folder with the result opens by itself.
+   [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Take that file, not *Source code*.
+2. Right-click it and choose **Extract All**. Do not start anything from inside the ZIP file.
+3. Double-click **`Build Wii U Edition.bat`**. If Windows shows a warning, choose *More info* and *Run anyway*.
+4. Answer the questions:
 
-**Installing on the Wii U Menu**
+   | It asks for | What to do |
+   |---|---|
+   | Your Wii disc | Press Enter and choose your disc image |
+   | Your PC version | It often finds the game by itself. If not, press Enter and choose the folder (see below) |
+   | What to make | **2**, for the SD card, is the easiest. **1** makes a title for the Wii U Menu and needs a key (see step 3) |
+   | Your own pictures | `n`, unless you made your own icon and boot screens |
 
-1. Copy the folder in `build\out\install` to the folder `install` on your SD card (FAT32).
+5. Wait. It took about 5 minutes on our PC, and it can take longer on yours. The folder with the result opens by itself.
+
+**Where is the folder of my PC version?**
+
+- **Steam:** right-click the game in your library, then *Manage* and *Browse local files*
+- **GOG:** usually `C:\GOG Games\Rayman Origins`
+- **Ubisoft Connect:** usually `C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Rayman Origins`
+
+### Step 3: put it on your Wii U
+
+**Choice 2, from the SD card**
+
+1. Copy the folders `wiiu` and `rayman` from `build\out\sd` to the root of the SD card, so not into another folder.
+2. Put the card in the Wii U and start Aroma. The game is now in the Wii U Menu.
+
+**Choice 1, installed on the Wii U Menu**
+
+This needs the *common key* of your own Wii U. We cannot give it to you or help you find it online. No key? Use choice 2: it
+is the same game.
+
+1. Copy the folder in `build\out\install` to the folder `install` on your SD card.
 2. Start Aroma, open [WUP Installer GX2](https://github.com/xhp-creations/WUP-Installer-GX2) and install it, on USB or on
    the console (5.1 GB).
-3. Start it from the Wii U Menu. Aroma must be on. If it does not install, the common key was most likely not right.
+3. Start it from the Wii U Menu. Aroma must be on.
 
-**Or from the SD card**: copy the folders `wiiu` and `rayman` from `build\out\sd` to the root of the SD card.
+The two keep their saves apart: an installed title does not see those of the SD card version (`sd:/rayman/save`).
 
 **Coming from v1.0?** Build it again with v1.1. On the SD card, copy `wiiu` and `rayman` over the old ones and let
-Windows replace the files; your saves in `rayman/save` stay. An installed title: install the new one over it, without deleting the old one
-first, because deleting a title in System Settings can delete its saves too.
+Windows replace the files; your saves in `rayman/save` stay. An installed title: install the new one over it, without
+deleting the old one first, because deleting a title in System Settings can delete its saves too.
 
-An installed title keeps its own saves; it does not see those of the SD card version (`sd:/rayman/save`).
+### Something goes wrong
+
+| What you see | What to do |
+|---|---|
+| *Python 3.10 or newer is needed* | Install Python again and tick **Add python.exe to PATH** |
+| *Extract the whole ZIP file to a folder first* | You started it from inside the ZIP. Extract it first |
+| *devkitPro is missing, or its Wii U tools are* | Do step 1.2 again, with the `pacman` command |
+| *No GameData\bundle_PC.ipk in that folder* | Choose the folder that has `GameData` in it. Is it there, but without that file? Then it is another version of the game |
+| *this is not Rayman Origins for Wii, Europe* | Your disc is from another region |
+| The title does not install | The common key was most likely not right. Build it again, or use choice 2 |
+| The game is not in the Wii U Menu | Is Aroma on? Is the file at `wiiu/apps/rayman-origins.wuhb` on the SD card? |
+
+Something else? [Open an issue](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues) with the text from the window, and say which PC version you have. Please never
+add game files or keys.
+
+### Questions
+
+**Can you send me the finished game?** No. It contains the game, so everyone makes it from their own copies.
+
+**Can I do it without the PC version?** No, the HD textures and films come from it.
+
+**Does it work on a Mac or Linux?** The build program is for Windows only.
+
+**Does it work in Cemu?** It is made for a real Wii U. We do not support Cemu.
 
 ### Without questions
 

@@ -50,9 +50,11 @@ def programs(b):
             else: print('\nInstall ffmpeg from https://ffmpeg.org/download.html and put it on the PATH.')
         if not have['devkitPro with the Wii U tools']:
             print('\ndevkitPro is missing, or its Wii U tools are.\n'
-                  '  1. Download and run the Windows installer from the page that opens now.\n'
-                  '  2. Choose "Wii U Development" when it asks what to install, and keep the folder C:\\devkitPro.\n'
-                  '  Already have devkitPro? Open its MSYS2 window and run:  pacman -S wiiu-dev')
+                  '  1. Download and run the Windows installer from the page that opens now, and keep the folder C:\\devkitPro.\n'
+                  '     Its list has no Wii U: that is step 2. (Already have devkitPro? Start there.)\n'
+                  '  2. Open MSys2 from the folder devkitPro in the Start menu, type this and press Enter:\n'
+                  '         pacman -S wiiu-dev\n'
+                  '     Press Enter for all packages, then Y.')
             webbrowser.open(DKP_URL)
         input('\nPress Enter when that is done, to check again (or close this window to stop). ')
         print()
@@ -99,7 +101,8 @@ def main():
             print('That is not a disc image. Try again.')
 
     head(3, 'YOUR PC VERSION')
-    print('The folder of Rayman Origins for PC (GOG, Steam or Ubisoft), for the HD textures and films.')
+    print('The folder of the original Rayman Origins for PC (2012), for the HD textures and films. The GOG version is tested,\n'
+          'the Steam version should work too. Not the Enhanced Edition. In Steam: right-click the game, Manage, Browse local files.')
     ok = lambda p: bool(p) and any(os.path.isfile(os.path.join(p, *q, 'bundle_PC.ipk')) for q in ((), ('GameData',)))
     pf = os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'); pc = ''
     for p in (old.get('pc'), r'C:\GOG Games\Rayman Origins', pf + r'\GOG Galaxy\Games\Rayman Origins', pf + r'\Steam\steamapps\common\Rayman Origins',
@@ -109,7 +112,7 @@ def main():
             break
     while not ok(pc):
         pc = choose('The folder of Rayman Origins for PC', folder=True)
-        if not ok(pc): print('No GameData\\bundle_PC.ipk in that folder. Try again.')
+        if not ok(pc): print('No GameData\\bundle_PC.ipk in that folder. Choose the folder that has GameData in it.')
 
     head(4, 'WHAT TO MAKE')
     print('  1  Title for the Wii U Menu: installed on the console or its USB drive (recommended).\n'
