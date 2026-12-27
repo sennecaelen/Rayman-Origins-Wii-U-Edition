@@ -1,196 +1,164 @@
 # Rayman Origins: Wii U Edition
 
-Rayman Origins, native on Wii U, with the HD textures and films of the PC version. You build it yourself from your own
-two copies of the game. Built on [PeperNuts' native Wii U port](https://github.com/PeperNuts/Rayman-Origins-WiiU).
+Rayman Origins running natively on the Wii U, with the HD textures and videos from the PC version. It's built on top of
+[PeperNuts' Wii U port](https://github.com/PeperNuts/Rayman-Origins-WiiU), which did the hard part of getting the Wii game to run.
 
-> **There is no game to download here, and please do not ask for one.** This is source code and a build program.
-> What it makes contains the game and is for you only: do not share the `.rpx`, `.wuhb` or `.hd` files.
+There's no game to download here, so please don't ask for one. You get the source code and a program that builds the game from
+your own Wii disc and your own PC copy. The result has the whole game in it, so keep it to yourself.
 
-Unofficial fan project, not affiliated with or endorsed by Ubisoft or Nintendo. Rayman Origins is a trademark of
-Ubisoft Entertainment.
-
-## What is different from the original port
-
-- Rendered at 1280x720 (the width steps down, to 1024 at the least, when a scene is too heavy), with 1,765 textures
-  from the PC version
-- The PC version's 720p intro, title demo and ending
-- HD button pictures, and a Wii U Pro Controller instead of the Classic Controller
-- A and B as on other Wii U games, and B jumps too
-- A [screen of its own on the GamePad](#the-gamepad-screen), with the level's time, Lums and Electoons
-- *Controls* and *Language* in the pause menu: jump button, button layout, vibration, who plays with which controller,
-  and all six languages without leaving the game
-- The Wii Remote held sideways works for player 1 too, with pictures of your own controller in the menus
-- "Wii U Edition" on the title screen
-- A faster renderer, for a steadier frame rate in busy places
-- Boot screen, icon and boot sound; the title music starts right away; bug fixes (Resume in the pause menu, colours)
-
-## The GamePad screen
+This is a fan project. It has nothing to do with Ubisoft or Nintendo.
 
 ![A level on the TV, with the GamePad showing the time, Lums, Electoons and players](docs/images/gamepad-screen.jpg)
 
-The GamePad starts with the same picture as the TV, so you can play on it alone. To use its own screen, tap the GamePad
-and then **GamePad screen**. The game remembers your choice.
+## What's different from the original port
 
-| On the screen | What it shows |
-|---|---|
-| Top | The level, its world and your time |
-| Left | Your Lums, and how many you need for each goal |
-| Right | The medallion with the Electoons you have in this level. It has 3 or 6 places, as in the game |
-| Middle | Who plays, and with which controller |
+- 720p, with 1,765 textures from the PC version. In really busy scenes the resolution drops a bit to keep the game running smoothly
+- The 720p intro, title demo and ending from the PC version
+- HD button icons that match your controller, and the Pro Controller shows up as a Pro Controller
+- A and B work like in other Wii U games, and B also jumps
+- An optional GamePad screen with your time, Lums and Electoons
+- Controls, Players and Language in the pause menu
+- Player 1 can use a sideways Wii Remote
+- Its own icon, boot screen and boot sound
+- A faster renderer and a bunch of bug fixes
 
-The Lum looks happy when you pick up a Lum and gets a crown from a Lum King, and an Electoon jumps into its place in the
-medallion when you win it.
+## The GamePad screen
 
-![The crown, an Electoon on its way to the medallion and three players](docs/images/gamepad-example.jpg)
-
-*An example with made-up numbers, to show it all at once.*
-
-The three buttons at the bottom work by touch: **Game picture** goes back to the TV's picture, **Pause** opens and closes
-the pause menu, and **Language** opens the language page.
+By default the GamePad shows the same picture as the TV, so you can play off-TV. Tap it and pick **GamePad screen** if you'd
+rather see your stats. The game remembers what you picked.
 
 ![Tap the GamePad to get the button for its own screen](docs/images/gamepad-button.jpg)
 
+You'll see the level and your time at the top, your Lums and the goals on the left, and the Electoons you found on the right. The
+players are in the middle. When you get a Lum King the Lum wears a crown, and a new Electoon jumps into its spot.
+
+![The crown, an Electoon on its way to the medallion and three players](docs/images/gamepad-example.jpg)
+
+*The numbers in this one are made up, just to show everything at once.*
+
+The buttons at the bottom are touch buttons: back to the game picture, pause, and language.
+
 ## Make your own copy
 
-You need two versions of the game: the **Wii** version, which is the game itself, and the **PC** version, for the HD
-textures and films. The build program puts them together. You do not need to know how to program.
+You need the Wii version and the PC version. The Wii version is the actual game, the PC version is only there for the HD
+textures and videos. You don't have to know how to program.
 
 ### Which versions work?
 
-| Version | Works? |
-|---|---|
-| Wii, **Europe** (`SOJP41`) | Yes, and it is the only Wii version that does |
-| Wii, USA or another region | No. The program stops and tells you |
-| PC, **GOG** | Yes, this is the one we use |
-| PC, **Steam** | It should. As far as we can check, it has the same files as the GOG version, but we have not built with it ourselves yet |
-| PC, **Ubisoft Connect** | Probably, but not tested. See the check below |
-| *Rayman Origins: Enhanced Edition* (2026) | Not supported. You need the original PC game from 2012 |
+- **Wii:** only the European disc (`SOJP41`). With any other region the program stops and tells you.
+- **PC, GOG:** works, this is the one I use.
+- **PC, Steam:** should work. The files look the same as GOG's, but I haven't built with it myself.
+- **PC, Ubisoft Connect:** probably works, not tested.
+- **Enhanced Edition (2026):** doesn't work. You need the original PC game from 2012.
 
-**Check your PC version:** open the folder of the game and then the folder `GameData`. These four files must be in it:
-`bundle_PC.ipk` (about 2 GB), `intro.bik`, `cine_fin.bik` and `rolling_demo.bik`. The game only has to be installed; you
-do not have to start it.
+Not sure about your PC version? Look in its `GameData` folder. If `bundle_PC.ipk` (about 2 GB), `intro.bik`, `cine_fin.bik` and
+`rolling_demo.bik` are in there, you're good.
 
-Did you build it with the Steam or Ubisoft version? Please [tell us](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues) if it worked.
+If you got it working with Steam or Ubisoft Connect, [let me know](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues)!
 
 ### What else you need
 
-- A Wii U with [Aroma](https://aroma.foryour.cafe/), and an SD card (FAT32) with 5 GB free
-- A PC with Windows 10 or 11 and 15 GB of free space
-- Your Wii disc as an image (`.iso`, `.rvz`, `.wbfs`, `.wia`, `.ciso` or `.gcz`). You make one from your own disc with a Wii or
-  Wii U and [CleanRip](https://github.com/emukidid/cleanrip)
+- A Wii U with [Aroma](https://aroma.foryour.cafe/) and a FAT32 SD card with 5 GB free
+- A PC with Windows 10 or 11 and 15 GB free
+- An image of your Wii disc (`.iso`, `.rvz`, `.wbfs`, `.wia`, `.ciso` or `.gcz`). You can dump your own disc on a Wii or Wii U with
+  [CleanRip](https://github.com/emukidid/cleanrip)
 
 ### Step 1: install the programs
 
-You do this only once.
+You only do this once.
 
-1. **Python** 3.10 or newer, from [python.org](https://www.python.org/downloads/). Tick **Add python.exe to PATH** in the first window
-   of the installer.
-2. **devkitPro**, with its Wii U tools:
-   1. Download the Windows installer from [devkitPro's Getting Started page](https://devkitpro.org/wiki/Getting_Started) and run it. Keep the folder
-      `C:\devkitPro`. There is no choice for the Wii U in the list; that is what the next step is for.
-   2. Open **MSys2** from the folder *devkitPro* in the Start menu. Type this and press Enter:
+1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. Tick **Add python.exe to PATH** in the first window.
+2. Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the Windows installer and leave the folder at `C:\devkitPro`. You won't
+   see the Wii U in its list, that's normal.
+3. Open **MSys2** from the *devkitPro* folder in the Start menu, and run this:
 
-      ```
-      pacman -S wiiu-dev
-      ```
+   ```
+   pacman -S wiiu-dev
+   ```
 
-   3. Press Enter if it asks which packages you want (all of them), and then `Y`. Wait until it is done and close the window.
+   Press Enter if it asks which packages you want, then `Y`. Close the window when it's done.
 
-You do not have to look for **ffmpeg**, **ninja** and **glslcompiler.rpl**: the build program offers to get them for you.
+It also needs ffmpeg, ninja and glslcompiler.rpl, but the build program can get those for you.
 
 ### Step 2: build the game
 
 1. Download `Rayman-Origins-Wii-U-Edition-v1.1.4.zip` from the
-   [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Take that file, not *Source code*.
-2. Right-click it and choose **Extract All**. Do not start anything from inside the ZIP file.
-3. Double-click **`Build Wii U Edition.bat`**. If Windows shows a warning, choose *More info* and *Run anyway*.
-4. Answer the questions:
+   [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Not the one called *Source code*.
+2. Extract the whole ZIP. Don't start anything from inside it.
+3. Double-click `Build Wii U Edition.bat`. If Windows complains, click *More info* and *Run anyway*.
+4. Pick your Wii disc image and your PC version when it asks. If it wants to know about your own pictures, just type `n`.
+5. Wait. This takes a few minutes, longer on a slow PC.
 
-   | It asks for | What to do |
-   |---|---|
-   | Your Wii disc | Press Enter and choose your disc image |
-   | Your PC version | It often finds the game by itself. If not, press Enter and choose the folder (see below) |
-   | Your own pictures | `n`, unless you made your own icon and boot screens |
+It usually finds the PC version by itself. If it doesn't:
 
-5. Wait. It took about 5 minutes on our PC, and it can take longer on yours. Then it offers to put the game on your SD card.
-
-**Where is the folder of my PC version?**
-
-- **Steam:** right-click the game in your library, then *Manage* and *Browse local files*
-- **GOG:** usually `C:\GOG Games\Rayman Origins`
-- **Ubisoft Connect:** usually `C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Rayman Origins`
+- Steam: right-click the game, then *Manage* and *Browse local files*
+- GOG: usually `C:\GOG Games\Rayman Origins`
+- Ubisoft Connect: usually `C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Rayman Origins`
 
 ### Step 3: put it on your Wii U
 
-1. Put the SD card of your Wii U in the PC. When the build is done, the program finds the card and asks if it should copy the
-   game to it. Answer `y`.
-2. Eject the card in Windows, put it in the Wii U and start Aroma. The game is now in the Wii U Menu.
+Put your Wii U's SD card in the PC. When the build is done, it asks if you want the game copied to the card. Say `y`, eject the card,
+put it back in the Wii U and start Aroma. The game is in the Wii U Menu.
 
-**Rather do it yourself, or is the card not found?** Copy the folders `wiiu` and `rayman` from `build\out\sd` to the root of the SD card,
-so not into another folder. Let Windows replace the files if it asks.
+You can also do it by hand: copy the `wiiu` and `rayman` folders from `build\out\sd` to the root of the card.
 
-### Updating to a newer version
+### Updating
 
-Double-click **`Update.bat`** in the folder you built the game in. It looks for a newer version here on GitHub, downloads it,
-builds the game with your choices of last time and offers to copy it to your SD card. Only the files that changed are copied,
-and your saves (`rayman/save`) stay.
+Double-click `Update.bat` in the folder where you built the game. It downloads the newest version, builds it with the same choices
+as last time and copies it to your card if you want. It only copies what changed, and your saves stay where they are.
 
-**Do you have v1.1.3 or older?** Those had no `Update.bat` yet. Download the new ZIP once and follow step 2 and 3. After that you can use
-`Update.bat`.
+On v1.1.3 or older you don't have `Update.bat` yet, so download the new ZIP one more time and do step 2 and 3 again.
 
-**Is your game installed on the Wii U Menu?** From v1.1.4 on there is only the version for the SD card. The installed version could lose
-your saves when you closed the game; the SD card version keeps them. Follow step 2 and 3, and remove the installed one with *System Settings*,
-*Data Management* when the new one works. Its saves do not come along, so finish what you want to finish first.
+Did you install the game on the Wii U Menu? That version is gone since v1.1.4, because it could lose your saves when you closed the
+game. Please switch to the SD card version. Once that works you can delete the installed one in *System Settings*, under
+*Data Management*. Your old saves don't come along, sorry.
 
 ### Something goes wrong
 
 | What you see | What to do |
 |---|---|
 | *Python 3.10 or newer is needed* | Install Python again and tick **Add python.exe to PATH** |
-| *Extract the whole ZIP file to a folder first* | You started it from inside the ZIP. Extract it first |
-| *devkitPro is missing, or its Wii U tools are* | Do step 1.2 again, with the `pacman` command |
-| *No SD card found* | The card has to be FAT32 and have the folder `wiiu` of Aroma on it. You can also copy the files yourself, see step 3 |
-| *No GameData\bundle_PC.ipk in that folder* | Choose the folder that has `GameData` in it. Is it there, but without that file? Then it is another version of the game |
+| *Extract the whole ZIP file to a folder first* | You started it from inside the ZIP |
+| *devkitPro is missing, or its Wii U tools are* | Run the `pacman` command from step 1 again |
+| *No SD card found* | The card has to be FAT32 and have Aroma's `wiiu` folder on it. Or copy the files by hand |
+| *No GameData\bundle_PC.ipk in that folder* | Pick the folder that has `GameData` in it. If the file isn't there, it's another version of the game |
 | *this is not Rayman Origins for Wii, Europe* | Your disc is from another region |
-| It stops at *Building the program*, with file names that start with `._` | You extracted the ZIP on a Mac, which adds hidden files. Copy the ZIP itself to the PC and extract it there |
-| *ninja failed*, with *can't open file ...toolsdownload_tool.py* | This was a mistake in v1.1.2 and older. Download the latest version |
-| The game is not in the Wii U Menu | Is Aroma on? Is the file at `wiiu/apps/rayman-origins.wuhb` on the SD card? |
+| It stops at *Building the program* and shows file names starting with `._` | You extracted the ZIP on a Mac. Copy the ZIP to the PC and extract it there |
+| *ninja failed* with *can't open file ...toolsdownload_tool.py* | That was a bug in v1.1.2 and older, get the latest version |
+| The game isn't in the Wii U Menu | Check that Aroma is on and that `wiiu/apps/rayman-origins.wuhb` is on the card |
 
-Something else? [Open an issue](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues) with the text from the window, and say which PC version you have. Please never
-add game files or keys.
+Still stuck? [Open an issue](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues), paste the text from the window and tell me which PC
+version you have. Don't attach any game files.
 
 ### Questions
 
-**Can you send me the finished game?** No. It contains the game, so everyone makes it from their own copies.
+**Can you send me the finished game?** No, it has the whole game in it.
 
-**Can I do it without the PC version?** No, the HD textures and films come from it.
+**Can I skip the PC version?** No, the HD textures and videos come from it.
 
-**Does it work on a Mac or Linux?** The build program is for Windows only. If you download it on a Mac, extract the ZIP on the PC.
+**Mac or Linux?** The build program is Windows only.
 
-**Does it work in Cemu?** It is made for a real Wii U. We do not support Cemu.
+**Cemu?** This is made for a real Wii U, I don't support Cemu.
 
-### Without questions
-
-`python edition/build_edition.py --help` shows the same program with options, for example:
+### Building from the command line
 
 ```
 python edition/build_edition.py --disc game.rvz --pc "C:\GOG Games\Rayman Origins" --glslcompiler glslcompiler.rpl
 ```
 
-`--pictures FOLDER` takes your own `icon.png` (128x128), `tv.png` (1280x720) and `drc.png` (854x480), and `--logo-film FILE.bik`
-another opening logo. `glslcompiler.rpl` is v0.2.0 from [CafeGLSL](https://github.com/Exzap/CafeGLSL/releases/tag/v0.2.0).
+You need `glslcompiler.rpl` v0.2.0 from [CafeGLSL](https://github.com/Exzap/CafeGLSL/releases/tag/v0.2.0). With `--pictures FOLDER` you can use your own
+`icon.png` (128x128), `tv.png` (1280x720) and `drc.png` (854x480), and `--logo-film FILE.bik` changes the opening logo. `--help` shows the rest.
 
-## How it works
-
-The port itself, its `port.cfg` options and the layout of this repository: [`docs/original-port.md`](docs/original-port.md).
-What this edition adds is in `edition/` (the build program, textures and pictures) and `port/src`.
+How the port works is in [`docs/original-port.md`](docs/original-port.md). The stuff this edition adds is in `edition/` and `port/src`.
 
 ## Credits
 
-- **PeperNuts**: the native Wii U port this is built on
-- [decomp-toolkit](https://github.com/encounter/decomp-toolkit) and [wut](https://github.com/devkitPro/wut)
-- Exzap: [CafeGLSL](https://github.com/Exzap/CafeGLSL), the shader compiler
-- Ubisoft Montpellier: Rayman Origins
+- **PeperNuts** for the native Wii U port this is built on
+- Exzap for [CafeGLSL](https://github.com/Exzap/CafeGLSL), the shader compiler
+- The people behind [decomp-toolkit](https://github.com/encounter/decomp-toolkit) and [wut](https://github.com/devkitPro/wut)
+- Ubisoft Montpellier for Rayman Origins
+
+Rayman Origins is a trademark of Ubisoft Entertainment.
 
 ## Licence
 
