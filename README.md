@@ -4,7 +4,7 @@ Rayman Origins, native on Wii U, with the HD textures and films of the PC versio
 two copies of the game. Built on [PeperNuts' native Wii U port](https://github.com/PeperNuts/Rayman-Origins-WiiU).
 
 > **There is no game to download here, and please do not ask for one.** This is source code and a build program.
-> What it makes contains the game and is for you only: do not share the `.rpx`, `.wuhb`, `.hd` files or the title.
+> What it makes contains the game and is for you only: do not share the `.rpx`, `.wuhb` or `.hd` files.
 
 Unofficial fan project, not affiliated with or endorsed by Ubisoft or Nintendo. Rayman Origins is a trademark of
 Ubisoft Entertainment.
@@ -100,7 +100,7 @@ You do not have to look for **ffmpeg**, **ninja** and **glslcompiler.rpl**: the 
 
 ### Step 2: build the game
 
-1. Download `Rayman-Origins-Wii-U-Edition-v1.1.3.zip` from the
+1. Download `Rayman-Origins-Wii-U-Edition-v1.1.4.zip` from the
    [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Take that file, not *Source code*.
 2. Right-click it and choose **Extract All**. Do not start anything from inside the ZIP file.
 3. Double-click **`Build Wii U Edition.bat`**. If Windows shows a warning, choose *More info* and *Run anyway*.
@@ -110,10 +110,9 @@ You do not have to look for **ffmpeg**, **ninja** and **glslcompiler.rpl**: the 
    |---|---|
    | Your Wii disc | Press Enter and choose your disc image |
    | Your PC version | It often finds the game by itself. If not, press Enter and choose the folder (see below) |
-   | What to make | **2**, for the SD card, is the easiest. **1** makes a title for the Wii U Menu and needs a key (see step 3) |
    | Your own pictures | `n`, unless you made your own icon and boot screens |
 
-5. Wait. It took about 5 minutes on our PC, and it can take longer on yours. The folder with the result opens by itself.
+5. Wait. It took about 5 minutes on our PC, and it can take longer on yours. Then it offers to put the game on your SD card.
 
 **Where is the folder of my PC version?**
 
@@ -123,26 +122,25 @@ You do not have to look for **ffmpeg**, **ninja** and **glslcompiler.rpl**: the 
 
 ### Step 3: put it on your Wii U
 
-**Choice 2, from the SD card**
+1. Put the SD card of your Wii U in the PC. When the build is done, the program finds the card and asks if it should copy the
+   game to it. Answer `y`.
+2. Eject the card in Windows, put it in the Wii U and start Aroma. The game is now in the Wii U Menu.
 
-1. Copy the folders `wiiu` and `rayman` from `build\out\sd` to the root of the SD card, so not into another folder.
-2. Put the card in the Wii U and start Aroma. The game is now in the Wii U Menu.
+**Rather do it yourself, or is the card not found?** Copy the folders `wiiu` and `rayman` from `build\out\sd` to the root of the SD card,
+so not into another folder. Let Windows replace the files if it asks.
 
-**Choice 1, installed on the Wii U Menu**
+### Updating to a newer version
 
-This needs the *common key* of your own Wii U. We cannot give it to you or help you find it online. No key? Use choice 2: it
-is the same game.
+Double-click **`Update.bat`** in the folder you built the game in. It looks for a newer version here on GitHub, downloads it,
+builds the game with your choices of last time and offers to copy it to your SD card. Only the files that changed are copied,
+and your saves (`rayman/save`) stay.
 
-1. Copy the folder in `build\out\install` to the folder `install` on your SD card.
-2. Start Aroma, open [WUP Installer GX2](https://github.com/xhp-creations/WUP-Installer-GX2) and install it, on USB or on
-   the console (5.1 GB).
-3. Start it from the Wii U Menu. Aroma must be on.
+**Do you have v1.1.3 or older?** Those had no `Update.bat` yet. Download the new ZIP once and follow step 2 and 3. After that you can use
+`Update.bat`.
 
-The two keep their saves apart: an installed title does not see those of the SD card version (`sd:/rayman/save`).
-
-**Coming from an older version?** Do you have v1.1.1 or older? Then build it again: the console could freeze when you closed the game. The game itself is the same in v1.1.2 and v1.1.3. On the SD card, copy `wiiu` and `rayman` over the old ones and let
-Windows replace the files; your saves in `rayman/save` stay. An installed title: install the new one over it, without
-deleting the old one first, because deleting a title in System Settings can delete its saves too.
+**Is your game installed on the Wii U Menu?** From v1.1.4 on there is only the version for the SD card. The installed version could lose
+your saves when you closed the game; the SD card version keeps them. Follow step 2 and 3, and remove the installed one with *System Settings*,
+*Data Management* when the new one works. Its saves do not come along, so finish what you want to finish first.
 
 ### Something goes wrong
 
@@ -151,11 +149,11 @@ deleting the old one first, because deleting a title in System Settings can dele
 | *Python 3.10 or newer is needed* | Install Python again and tick **Add python.exe to PATH** |
 | *Extract the whole ZIP file to a folder first* | You started it from inside the ZIP. Extract it first |
 | *devkitPro is missing, or its Wii U tools are* | Do step 1.2 again, with the `pacman` command |
+| *No SD card found* | The card has to be FAT32 and have the folder `wiiu` of Aroma on it. You can also copy the files yourself, see step 3 |
 | *No GameData\bundle_PC.ipk in that folder* | Choose the folder that has `GameData` in it. Is it there, but without that file? Then it is another version of the game |
 | *this is not Rayman Origins for Wii, Europe* | Your disc is from another region |
 | It stops at *Building the program*, with file names that start with `._` | You extracted the ZIP on a Mac, which adds hidden files. Copy the ZIP itself to the PC and extract it there |
 | *ninja failed*, with *can't open file ...toolsdownload_tool.py* | This was a mistake in v1.1.2 and older. Download the latest version |
-| The title does not install | The common key was most likely not right. Build it again, or use choice 2 |
 | The game is not in the Wii U Menu | Is Aroma on? Is the file at `wiiu/apps/rayman-origins.wuhb` on the SD card? |
 
 Something else? [Open an issue](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues) with the text from the window, and say which PC version you have. Please never
@@ -176,7 +174,7 @@ add game files or keys.
 `python edition/build_edition.py --help` shows the same program with options, for example:
 
 ```
-python edition/build_edition.py --disc game.rvz --pc "C:\GOG Games\Rayman Origins" --glslcompiler glslcompiler.rpl --wup
+python edition/build_edition.py --disc game.rvz --pc "C:\GOG Games\Rayman Origins" --glslcompiler glslcompiler.rpl
 ```
 
 `--pictures FOLDER` takes your own `icon.png` (128x128), `tv.png` (1280x720) and `drc.png` (854x480), and `--logo-film FILE.bik`
@@ -192,7 +190,6 @@ What this edition adds is in `edition/` (the build program, textures and picture
 - **PeperNuts**: the native Wii U port this is built on
 - [decomp-toolkit](https://github.com/encounter/decomp-toolkit) and [wut](https://github.com/devkitPro/wut)
 - Exzap: [CafeGLSL](https://github.com/Exzap/CafeGLSL), the shader compiler
-- Maschell: [NUSPacker](https://github.com/Maschell/nuspacker), which showed how an installable title is put together
 - Ubisoft Montpellier: Rayman Origins
 
 ## Licence

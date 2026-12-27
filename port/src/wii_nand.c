@@ -6,6 +6,7 @@
 // Asynchronous calls do the work at once and report through a short alarm on the calling
 // core, like the Wii's IPC interrupt, so the game has set up its wait state by then.
 #include <coreinit/alarm.h>
+#include <coreinit/atomic.h>
 #include <coreinit/memdefaultheap.h>
 #include <coreinit/time.h>
 #include <whb/log.h>
@@ -44,6 +45,48 @@ enum { ACC_READ = 1, ACC_WRITE = 2, ACC_RW = 3 };
 
 #define MAX_FILES 16
 static FILE *sFiles[MAX_FILES];
+
+// An installed title's save area keeps what is written apart until it is told to store it. Without that everything is gone
+// at the next start: the banner too, so the game made three empty slots again, each time (up to v1.1.3). So: store it
+// shortly after the game's last write, from a thread, because the game should not wait for it, and once more when closing.
+static volatile uint32_t sChanged, sStored, sLastChange;
+static volatile int sWriting; // files open for writing
+static uint8_t sForWriting[MAX_FILES];
+extern volatile int port_paused;
+static void changed(void)
+{
+   sLastChange = (uint32_t)OSTicksToMilliseconds(OSGetSystemTime());
+   OSAddAtomic((volatile int32_t *)&sChanged, 1);
+}
+void port_nand_store(void)
+{
+   uint32_t now = sChanged;
+   if (!port_installed || now == sStored) return;
+   OSTime t = OSGetSystemTime();
+   int ok = port_save_flush();
+   if (ok) sStored = now; // what came in between is for the next time
+   WHBLogPrintf("[nand] saves %s, %u ms", ok ? "stored" : "NOT stored", (unsigned)OSTicksToMilliseconds(OSGetSystemTime() - t));
+}
+static int store_main(int argc, const char **argv)
+{
+   while (!port_closing) {
+      OSSleepTicks(OSMillisecondsToTicks(50));
+      if (port_paused || sChanged == sStored || sWriting) continue;
+      if ((uint32_t)OSTicksToMilliseconds(OSGetSystemTime()) - sLastChange < 100) continue;
+      port_nand_store();
+      if (sChanged != sStored) OSSleepTicks(OSMillisecondsToTicks(1000)); // it failed: not again at once
+   }
+   return 0;
+}
+void port_nand_start(void)
+{
+   static OSThread thread;
+   static uint8_t stack[0x4000] __attribute__((aligned(16)));
+   if (!port_installed) return;
+   if (!OSCreateThread(&thread, (OSThreadEntryPointFn)store_main, 0, NULL, stack + sizeof(stack), sizeof(stack), 20, OS_THREAD_ATTRIB_AFFINITY_CPU2)) return;
+   OSSetThreadName(&thread, "Saves");
+   OSResumeThread(&thread);
+}
 
 static void sd_path(char *out, size_t size, const char *nand)
 {
@@ -108,6 +151,7 @@ int32_t wii_NANDCreate(const char *path, uint8_t perm, uint8_t attr)
    WHBLogPrintf("[nand] create %s -> %s", path, f ? "ok" : "failed");
    if (!f) return NAND_ACCESS;
    fclose(f);
+   changed();
    return NAND_OK;
 }
 
@@ -124,6 +168,8 @@ int32_t wii_NANDOpen(const char *path, void *info, uint8_t acc)
    FILE *f = fopen(sd, acc == ACC_READ ? "rb" : "r+b");
    if (!f) return NAND_ACCESS;
    sFiles[slot] = f;
+   sForWriting[slot] = acc != ACC_READ;
+   if (sForWriting[slot]) OSAddAtomic((volatile int32_t *)&sWriting, 1);
    int32_t h = slot + 1;
    memset(info, 0, 0x8C);
    memcpy(info, &h, 4);
@@ -147,6 +193,7 @@ int32_t wii_NANDClose(void *info)
    if (h < 1 || h > MAX_FILES || !sFiles[h - 1]) return NAND_INVALID;
    fclose(sFiles[h - 1]);
    sFiles[h - 1] = NULL;
+   if (sForWriting[h - 1]) { changed(); sForWriting[h - 1] = 0; OSAddAtomic((volatile int32_t *)&sWriting, -1); }
    memset(info, 0, 4);
    return NAND_OK;
 }
@@ -203,6 +250,7 @@ int32_t wii_NANDMove(const char *path, const char *destDir)
    remove(to);
    int r = rename(from, to);
    WHBLogPrintf("[nand] move %s -> %s: %s", path, destDir, r ? "failed" : "ok");
+   if (!r) changed();
    return r ? NAND_ACCESS : NAND_OK;
 }
 

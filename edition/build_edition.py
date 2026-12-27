@@ -8,22 +8,20 @@ everything step by step (wizard.py); this is the same without questions:
         with sys/ and files/ in it
 --pc    the folder of the PC version (GOG, Steam or Ubisoft): its GameData folder has bundle_PC.ipk
 
-Makes build/out/sd (copy to the SD card) and, with --wup, build/out/install: the title to install on the Wii U Menu.
---wup asks for the common key of your own Wii U. Nothing is downloaded except what decomp/configure.py fetches (its compiler and dtk). What is made
+Makes build/out/sd: copy it to the SD card. Nothing is downloaded except what decomp/configure.py fetches (its compiler and dtk). What is made
 contains the game: it is for you only, do not share it. See README.md.
 """
-import argparse, contextlib, getpass, hashlib, importlib, os, re, shutil, struct, subprocess, sys, time
+import argparse, contextlib, hashlib, importlib, os, re, shutil, subprocess, sys, time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 DOL = '0a2b590b87adfd696320f9e41d6653d99c1dbf39'
 NAME, SHORT, AUTHOR = 'Rayman Origins: Wii U Edition', 'Rayman Origins', 'PeperNuts port'
 FILMS = ('intro', 'cine_fin', 'rolling_demo')  # the PC version's, 720p; same film, same name
-STEPS = ('decomp', 'game', 'textures', 'art', 'rpx', 'sd',  # art before rpx: the program is built with the GamePad picture's layout
-         'title', 'wup')
+STEPS = ('decomp', 'game', 'textures', 'art', 'rpx', 'sd')  # art before rpx: the program is built with the GamePad picture's layout
 
 ABOUT = {'decomp': 'Taking the Wii game apart', 'game': 'Preparing its code for the Wii U', 'rpx': 'Building the program', 'textures': 'HD textures',
-         'art': 'Buttons, title, GamePad screen and boot sound', 'sd': 'Files for the SD card', 'title': 'Files for the Wii U Menu title', 'wup': 'Packing the title'}
+         'art': 'Buttons, title, GamePad screen and boot sound', 'sd': 'Files for the SD card'}
 
 
 def stop(text):
@@ -34,9 +32,6 @@ def options(argv=None):
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('--disc', required=True); p.add_argument('--pc', required=True)
     p.add_argument('--glslcompiler', required=True, help='glslcompiler.rpl from github.com/Exzap/CafeGLSL (v0.2.0)')
-    p.add_argument('--no-sd', action='store_true', help='do not make the version for the SD card')
-    p.add_argument('--title', action='store_true', help='also make the folder of an installable title, not packed')
-    p.add_argument('--wup', action='store_true', help='also make the title to install (asks for your common key)')
     p.add_argument('--pictures', help='folder with your own icon.png (128x128), tv.png (1280x720), drc.png (854x480)')
     p.add_argument('--logo-film', help='a Bink film shown instead of the disc\'s opening logo (sample_16x9_WII.bik)')
     p.add_argument('--devkitpro'); p.add_argument('--ffmpeg'); p.add_argument('--edge')
@@ -79,15 +74,6 @@ def extract(P, image):
     if 'SOJP41' not in info: stop('this is not Rayman Origins for Wii, Europe (SOJP41):\n' + info[:400])
     run([os.path.join(d, dtk), 'disc', 'extract', '-q', image, P.DISC])
     with open(mark, 'w', encoding='utf-8') as f: f.write(sign)
-
-
-def ask_key():
-    """The common key of the owner's Wii U. Not shown, not written anywhere, not sent anywhere."""
-    while True:
-        k = re.sub(r'\s', '', getpass.getpass('Common key of your Wii U (32 characters, stays hidden), or Enter to stop: '))
-        if not k: return None
-        if re.fullmatch('[0-9a-fA-F]{32}', k): return bytes.fromhex(k)
-        print('That is not a key: it has 32 characters, 0-9 and A-F. You typed %d.' % len(k))
 
 
 def setup(a):
@@ -229,61 +215,9 @@ def sd(P, a):
     print('for the SD card:', top)
 
 
-def tga(P, picture, out, w, h, alpha):
-    """As the Wii U Menu wants them: uncompressed, bottom row first, BGR(A), with a TGA 2.0 footer."""
-    px = subprocess.run([P.FFMPEG, '-v', 'error', '-i', picture, '-vf', 'scale=%d:%d:flags=area,vflip' % (w, h), '-frames:v', '1',
-                         '-f', 'rawvideo', '-pix_fmt', 'bgra' if alpha else 'bgr24', '-'], capture_output=True, check=True).stdout if picture else bytes(w * h * 4)
-    assert len(px) == w * h * (4 if alpha else 3)
-    with open(out, 'wb') as f:
-        f.write(struct.pack('<BBBHHBHHHHBB', 0, 0, 2, 0, 0, 0, 0, 0, w, h, 32 if alpha else 24, 8 if alpha else 0) + px + bytes(8) + b'TRUEVISION-XFILE.\0')
-
-
-def title(P, a):
-    top = fresh(os.path.join(P.OUT, 'title'), P); code, meta = os.path.join(top, 'code'), os.path.join(top, 'meta')
-    os.makedirs(code); os.makedirs(meta); src = os.path.join(P.ROOT, 'port', 'title')
-    # an ID of its own, so that it does not replace the original port's title
-    ids = (('0005000010524F31', '0005000010525545'), ('00004F31', '00005545'), ('WUP-N-RO1E', 'WUP-N-RUEE'))
-    for n, to in (('app.xml', code), ('cos.xml', code), ('meta.xml', meta)):
-        with open(os.path.join(src, n), encoding='utf-8') as f: s = f.read()
-        for old, new in ids: s = s.replace(old, new)
-        if n == 'meta.xml':
-            s = re.sub(r'(<longname_\w+ [^>]*>)[^<]*', lambda m: m[1] + NAME, s)
-            s = re.sub(r'(<shortname_\w+ [^>]*>)[^<]*', lambda m: m[1] + NAME, s)
-            s = re.sub(r'(<publisher_\w+ [^>]*>)[^<]*', lambda m: m[1] + AUTHOR, s)
-        with open(os.path.join(to, n), 'w', encoding='utf-8', newline='\n') as f: f.write(s)
-    put(os.path.join(P.OUT, 'rayman.rpx'), os.path.join(code, 'rayman.rpx'))
-    put(a.glslcompiler, os.path.join(code, 'glslcompiler.rpl'))
-    icon, tv, drc = pictures(P, a)
-    tga(P, icon, os.path.join(meta, 'iconTex.tga'), 128, 128, True)
-    tga(P, tv, os.path.join(meta, 'bootTvTex.tga'), 1280, 720, False)
-    tga(P, drc, os.path.join(meta, 'bootDrcTex.tga'), 854, 480, False)
-    tga(P, None, os.path.join(meta, 'bootLogoTex.tga'), 170, 42, True)  # nothing in the corner
-    run([P.FFMPEG, '-v', 'error', '-y', '-loop', '1', '-i', tv, '-t', '2', '-vf', 'scale=256:128:flags=area,format=yuv420p', '-r', '60000/1001',
-         '-c:v', 'libx264', '-profile:v', 'high', '-level', '2.0', '-f', 'h264', os.path.join(meta, 'bootMovie.h264')])
-    put(os.path.join(P.WORK, 'art', 'bootSound.btsnd'), os.path.join(meta, 'bootSound.btsnd'))
-    films = list(FILMS) + (['sample'] if a.logo_film else [])
-    files(P, os.path.join(top, 'content', 'files'), [n + '_16x9_WII.bik' for n in films])  # replaced below
-    mods(P, a, os.path.join(top, 'content', 'mods'))
-    size = sum(os.path.getsize(os.path.join(d, n)) for d, _, f in os.walk(top) for n in f)
-    print('folder for the installable title: %s (%.2f GB)' % (top, size / 1e9))
-
-
-def wup(P, a):
-    import pack_title
-    out = fresh(os.path.join(P.OUT, 'install'), P); last = [-1]
-    def show(x):
-        if int(x * 20) != last[0]: last[0] = int(x * 20); print('\r      %3d%%' % (last[0] * 5), end='', flush=True)
-    size = pack_title.pack(os.path.join(P.OUT, 'title'), os.path.join(out, NAME.replace(':', '')), a.key, progress=show)
-    print('\ntitle to install: %s (%.2f GB)' % (out, size / 1e9))
-
-
-def main(argv=None, key=None):
+def main(argv=None):
     a = options(argv); P = setup(a)
-    todo = a.only or [s for s in STEPS if not (s == 'sd' and a.no_sd or s == 'title' and not (a.title or a.wup) or s == 'wup' and not a.wup)]
-    a.key = key
-    if 'wup' in todo and not key:
-        a.key = ask_key()
-        if not a.key: stop('no key given')
+    todo = a.only or STEPS
     for i, s in enumerate([s for s in STEPS if s in todo], 1):
         print('\n[%d/%d] %s' % (i, len(todo), ABOUT[s]), flush=True); t = time.time()
         globals()[s](P, a); print('      %.0f s' % (time.time() - t), flush=True)

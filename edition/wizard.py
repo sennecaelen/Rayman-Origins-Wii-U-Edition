@@ -1,14 +1,15 @@
-"""Asks for everything step by step and then builds the game (build_edition.py). Started by "Build Wii U Edition.bat"."""
+"""Asks for everything step by step and then builds the game (build_edition.py). Started by "Build Wii U Edition.bat",
+and with --again by "Update.bat": then it only asks what it does not know from last time."""
 import hashlib, importlib, json, os, shutil, subprocess, sys, urllib.request, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
-SAVED = os.path.join(ROOT, 'build', 'wizard.json')  # the paths of last time; never the key
+SAVED = os.path.join(ROOT, 'build', 'wizard.json')  # the choices of last time
 GLSL_URL = 'https://github.com/Exzap/CafeGLSL/releases/download/v0.2.0/glslcompiler.rpl'
 GLSL_SHA = '536d8ded63d7ad62ef966ee4b26561cd7da528bba94d2ad126325b56b633c0d7'
 DKP_URL = 'https://devkitpro.org/wiki/Getting_Started'
 
 
-def head(n, text): print('\n' + '=' * 70 + '\n  STEP %d OF 5: %s\n' % (n, text) + '=' * 70)
+def head(n, text): print('\n' + '=' * 70 + '\n  STEP %d OF 4: %s\n' % (n, text) + '=' * 70)
 
 
 def yes(q):
@@ -78,7 +79,23 @@ def shader_compiler():
         print('Not found.')
 
 
-def main():
+def to_card(out):
+    """Offers to copy the version for the SD card to it. Returns whether that was done."""
+    import card
+    while True:
+        found = card.cards()
+        if not found:
+            if not yes('\nCopy it to your SD card now? Put the card in this PC first.'): return False
+            found = card.cards()
+            if not found: print('No SD card found: it has to be FAT32, with the folder "wiiu" of Aroma on it.'); continue
+        for d in found:
+            if not yes('\nCopy the game to the SD card %s ? Files of the older version are replaced, your saves stay.' % d): continue
+            try: card.copy(os.path.join(out, 'sd'), d); return True
+            except OSError as e: print('\n  That did not work: %s' % e)
+        return False
+
+
+def main(again=False):
     print('Rayman Origins: Wii U Edition\n\nThis makes the game from your own Wii disc and your own PC version. It takes about 5 minutes of\n'
           'work for the computer and 15 GB of space. What it makes contains the game: keep it to yourself.')
     if shutil.disk_usage(ROOT).free < 15e9 and not yes('\nThis drive has less than 15 GB free. Go on anyway?'): return
@@ -88,13 +105,21 @@ def main():
     os.makedirs(os.path.dirname(SAVED), exist_ok=True)
     import build_edition as b
 
+    pics = old.get('pictures', '')
+    # everything from last time is still there
+    again = again and os.path.exists(old.get('disc') or '?') and os.path.isdir(old.get('pc') or '?') \
+        and (not pics or os.path.isdir(pics))
+    if again:
+        print('\nThe choices of last time:\n  Wii disc    %s\n  PC version  %s\n  Pictures    %s' % (old['disc'], old['pc'], pics or 'simple ones'))
+        again = yes('Use these again?')
+
     head(1, 'PROGRAMS'); programs(b); glsl = shader_compiler()
 
     head(2, 'YOUR WII DISC')
     print('Rayman Origins for Wii, EUROPE (SOJP41), as an image: .iso, .rvz, .wbfs, .wia, .ciso or .gcz.\n'
           'You make one from your own disc with a Wii or Wii U and CleanRip.')
     disc = old.get('disc', '')
-    if not (os.path.exists(disc) and yes('\nUse %s again?' % disc)):
+    if not again and not (os.path.exists(disc) and yes('\nUse %s again?' % disc)):
         while True:
             disc = choose('Your image of the Wii disc', kinds=[('Wii disc images', '*.iso *.rvz *.wbfs *.wia *.ciso *.gcz'), ('All files', '*.*')])
             if os.path.isfile(disc) or os.path.isdir(os.path.join(disc or '?', 'sys')): break
@@ -105,7 +130,8 @@ def main():
           'the Steam version should work too. Not the Enhanced Edition. In Steam: right-click the game, Manage, Browse local files.')
     ok = lambda p: bool(p) and any(os.path.isfile(os.path.join(p, *q, 'bundle_PC.ipk')) for q in ((), ('GameData',)))
     pf = os.environ.get('ProgramFiles(x86)', r'C:\Program Files (x86)'); pc = ''
-    for p in (old.get('pc'), r'C:\GOG Games\Rayman Origins', pf + r'\GOG Galaxy\Games\Rayman Origins', pf + r'\Steam\steamapps\common\Rayman Origins',
+    if again and ok(old['pc']): pc = old['pc']
+    for p in () if pc else (old.get('pc'), r'C:\GOG Games\Rayman Origins', pf + r'\GOG Galaxy\Games\Rayman Origins', pf + r'\Steam\steamapps\common\Rayman Origins',
               pf + r'\Ubisoft\Ubisoft Game Launcher\games\Rayman Origins'):
         if ok(p):
             if yes('\nFound %s. Use it?' % p): pc = p
@@ -114,46 +140,25 @@ def main():
         pc = choose('The folder of Rayman Origins for PC', folder=True)
         if not ok(pc): print('No GameData\\bundle_PC.ipk in that folder. Choose the folder that has GameData in it.')
 
-    head(4, 'WHAT TO MAKE')
-    print('  1  Title for the Wii U Menu: installed on the console or its USB drive (recommended).\n'
-          '     Needs the common key of your own Wii U.\n'
-          '  2  For the SD card: copy it and start it with Aroma\n  3  Both')
-    while True:
-        what = input('Your choice [1/2/3]: ').strip()
-        if what in ('1', '2', '3'): break
-    key = None
-    if what != '2':
-        print('\nThe common key encrypts the title for your console. Dump it from your own Wii U; we cannot give it to you.\n'
-              'It is not shown, not saved and not sent anywhere. Pasting works (right mouse button).')
-        key = b.ask_key()
-        if key is None:
-            if not yes('No key. Make the version for the SD card instead?'): return
-            what = '2'
-    print('\nYour own icon.png (128x128), tv.png (1280x720) and drc.png (854x480) for the Wii U Menu and the boot screen?')
-    pics = choose('Folder with your pictures', folder=True) if yes('Use your own pictures? (n = simple ones are made)') else ''
-    with open(SAVED, 'w', encoding='utf-8') as f: json.dump({'disc': disc, 'pc': pc}, f)
+    if not again: print('\nYour own icon.png (128x128), tv.png (1280x720) and drc.png (854x480) for the Wii U Menu and the boot screen?')
+    if not again: pics = choose('Folder with your pictures', folder=True) if yes('Use your own pictures? (n = simple ones are made)') else ''
+    with open(SAVED, 'w', encoding='utf-8') as f: json.dump({'disc': disc, 'pc': pc, 'pictures': pics}, f)
 
-    head(5, 'BUILDING')
+    head(4, 'BUILDING')
     args = ['--disc', disc, '--pc', pc, '--glslcompiler', glsl]
     if pics: args += ['--pictures', pics]
-    if what != '2': args.append('--wup')
-    if what == '1': args.append('--no-sd')
-    b.main(args, key)
+    b.main(args)
 
     out = os.path.join(ROOT, 'build', 'out'); print('\n' + '=' * 70 + '\n  READY\n' + '=' * 70)
-    if what != '2':
-        print('\nTITLE FOR THE WII U MENU\n  1. Copy the folder in build\\out\\install to the folder "install" on your SD card (FAT32).\n'
-              '  2. Start Aroma on the Wii U, open WUP Installer GX2 and install it, on USB or on the console (5.1 GB).\n'
-              '  3. Start Rayman Origins: Wii U Edition from the Wii U Menu. Aroma must be on.\n'
-              '  Does it not install? Then the common key was most likely not right: run this again.')
-    if what != '1':
-        print('\nFOR THE SD CARD\n  1. Copy the folders in build\\out\\sd ("wiiu" and "rayman") to the root of your SD card (5 GB).\n'
-              '  2. Start Aroma on the Wii U and choose Rayman Origins: Wii U Edition in the Wii U Menu.')
+    if to_card(out): print('\nPut the card back in the Wii U, start Aroma and choose Rayman Origins: Wii U Edition in the Wii U Menu.')
+    else: print('\nFOR THE SD CARD\n  1. Copy the folders in build\\out\\sd ("wiiu" and "rayman") to the root of your SD card (5 GB).\n'
+                '  2. Start Aroma on the Wii U and choose Rayman Origins: Wii U Edition in the Wii U Menu.')
+    print('\nA newer version later on? Double-click "Update.bat" in this folder.')
     print('\nHave fun! Keep these files to yourself: they contain the game.')
     try: os.startfile(out)
     except OSError: pass
 
 
 if __name__ == '__main__':
-    try: main()
-    except KeyboardInterrupt: print('\nStopped.')
+    try: main('--again' in sys.argv)
+    except (KeyboardInterrupt, EOFError): print('\nStopped.')

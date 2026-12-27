@@ -47,6 +47,9 @@ int port_cfg(const char *word);
 // Where the game data lives: an installed title carries it in its own content
 // ("fs:/vol/content": files/, mods/) and saves in its save area; started from the SD card
 // (.rpx / .wuhb), everything is under sd:/rayman as before (main.c).
+int port_save_flush(void); // have the console store an installed title's saves now
+void port_nand_start(void);
+void port_nand_store(void); // the game's saves, if there is something new
 extern int port_installed;
 const char *port_data_root(void);  // ".../files" and ".../mods" below it
 const char *port_save_root(void);  // NAND emulation root

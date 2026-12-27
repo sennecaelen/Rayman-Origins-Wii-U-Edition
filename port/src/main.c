@@ -28,7 +28,7 @@
 
 #include "port.h"
 
-#define PORT_VERSION "Wii U Edition v1.1.3"
+#define PORT_VERSION "Wii U Edition v1.1.4"
 #define GAME_STACK_SIZE (4u << 20)
 
 // Read by the patched game code in place of the Wii's 0x800000F8.
@@ -143,6 +143,7 @@ static void detect_installed(void)
    }
    WHBLogPrintf("[boot] %s: game data in %s, saves in %s", port_installed ? "installed title" : "started from the SD card",
                 port_data_root(), port_save_root());
+   port_nand_start();
 }
 
 // sd:/rayman/port.cfg: words that switch features off for testing (e.g. "noefb nocopy").
@@ -348,6 +349,7 @@ static void close_game(void)
       if (n == CLOSE_COUNT && port_render_parked) break;
       OSSleepTicks(OSMillisecondsToTicks(5));
    }
+   port_nand_store(); // the last save, when the game is closed right after it
    exit_log("2 threads stopped");
    WHBProcShutdown();
    exit_log("3 to the system");

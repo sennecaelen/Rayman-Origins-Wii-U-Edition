@@ -4,6 +4,9 @@
 // The button and the page are added to the game's own menu scenes by tools/menu_patch.py, their texts by
 // tools/loc_patch.py. Here: what the buttons do, the settings and their file. wii_kpad.c applies them, loc_hook.c the language.
 #include <coreinit/filesystem.h>
+#include <coreinit/atomic.h>
+#include <coreinit/thread.h>
+#include <coreinit/time.h>
 #include <nn/save.h>
 #include <whb/log.h>
 
@@ -42,17 +45,21 @@ void port_controls_load(void)
 }
 
 // Have the console write an installed title's saves to its memory now.
-static int flush_saves(void)
+int port_save_flush(void)
 {
    static FSClient client __attribute__((aligned(32)));
    static FSCmdBlock block __attribute__((aligned(32)));
    static int ready;
-   if (!ready) {
-      if (FSAddClient(&client, FS_ERROR_FLAG_ALL) != FS_STATUS_OK) return 0;
+   static volatile uint32_t busy; // several threads save something
+   while (!OSCompareAndSwapAtomic(&busy, 0, 1)) OSSleepTicks(OSMillisecondsToTicks(1));
+   int ok = 0;
+   if (ready || FSAddClient(&client, FS_ERROR_FLAG_ALL) == FS_STATUS_OK) {
       ready = 1;
+      FSInitCmdBlock(&block);
+      ok = SAVEFlushQuota(&client, &block, 0xFF, FS_ERROR_FLAG_ALL) == FS_STATUS_OK; // 0xFF: "common"
    }
-   FSInitCmdBlock(&block);
-   return SAVEFlushQuota(&client, &block, 0xFF, FS_ERROR_FLAG_ALL) == FS_STATUS_OK; // 0xFF: "common"
+   OSSwapAtomic(&busy, 0);
+   return ok;
 }
 
 void port_controls_save(void)
@@ -69,7 +76,7 @@ void port_controls_save(void)
    int ok = f != NULL;
    for (int i = 0; f && i < CONTROLS; i++) ok &= fprintf(f, "%s = %d\n", sItems[i].name, port_controls[i]) > 0;
    if (f) ok &= fclose(f) == 0;
-   if (ok && port_installed) ok = flush_saves();
+   if (ok && port_installed) ok = port_save_flush();
    if (!ok) WHBLogPrintf("[controls] could not save %s", path);
 }
 
