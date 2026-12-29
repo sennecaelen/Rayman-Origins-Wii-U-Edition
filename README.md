@@ -1,7 +1,11 @@
-<h1 align="center">Rayman Origins: Wii U Edition</h1>
+<p align="center">
+  <img src="docs/images/banner.png" alt="Rayman Origins: Wii U Edition" width="840">
+</p>
+
+# Rayman Origins: Wii U Edition
 
 <p align="center">
-  <img src="https://img.shields.io/badge/Wii%20U-Aroma-009AC7" alt="Wii U with Aroma">
+  <a href="#what-works"><img src="https://img.shields.io/badge/Wii%20U-Aroma%20only-009AC7" alt="Wii U, only with Aroma"></a>
   <img src="https://img.shields.io/badge/TV-720p-E8641B" alt="720p on the TV">
   <img src="https://img.shields.io/badge/textures-HD-C2185B" alt="HD textures">
   <a href="#online"><img src="https://img.shields.io/badge/online-2--4%20players-6B4FD6" alt="Online with 2 to 4 players"></a>
@@ -16,30 +20,81 @@
   <a href="https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases"><img src="https://img.shields.io/github/downloads/sennecaelen/Rayman-Origins-Wii-U-Edition/total?label=downloads&amp;logo=github&amp;color=00A5C0" alt="Downloads"></a>
 </p>
 
+<p align="center">
+  <a href="#what-works">What works</a> &nbsp;·&nbsp;
+  <a href="#online">Online</a> &nbsp;·&nbsp;
+  <a href="#the-workshop">Workshop</a> &nbsp;·&nbsp;
+  <a href="#make-your-own-copy">Make your own copy</a> &nbsp;·&nbsp;
+  <a href="#updating">Updating</a> &nbsp;·&nbsp;
+  <a href="#something-goes-wrong">Help</a> &nbsp;·&nbsp;
+  <a href="#credits">Credits</a>
+</p>
+
 Rayman Origins running natively on the Wii U, with the HD textures and videos from the PC version. It's built on top of
 [PeperNuts' Wii U port](https://github.com/PeperNuts/Rayman-Origins-WiiU), which did the hard part of getting the Wii game to run.
 
-There's no game to download here, so please don't ask for one. You get the source code and a program that builds the game from
-your own Wii disc and your own PC copy. The result has the whole game in it, so keep it to yourself.
+> [!IMPORTANT]
+> There's no game to download here, so please don't ask for one. You need your own Wii disc and your own PC copy, and the program in
+> the release builds the game from those on your PC. The result has the whole game in it, so keep it to yourself.
+
+[I just want to play, where do I start?](#make-your-own-copy)
 
 This is a fan project. It has nothing to do with Ubisoft or Nintendo.
 
+---
+
 ![A level on the TV, with the GamePad showing the time, Lums, Electoons and players](docs/images/gamepad-screen.jpg)
+
+## What works
+
+| On the Wii U | | |
+|:--|:--|:--|
+| **Aroma** | ![works](https://img.shields.io/badge/works-2FA35A) | The game is a `.wuhb` file, only Aroma can start those |
+| **Tiramisu** | ![doesn't work](https://img.shields.io/badge/doesn%27t%20work-C2352B) | Put Aroma on the same SD card, you can keep both |
+
+| Your copy of the game | | |
+|:--|:--|:--|
+| **Wii, Europe** (`SOJP41`) | ![works](https://img.shields.io/badge/works-2FA35A) | |
+| **Wii, other regions** | ![doesn't work](https://img.shields.io/badge/doesn%27t%20work-C2352B) | The build program stops and tells you |
+| **PC, GOG** | ![works](https://img.shields.io/badge/works-2FA35A) | This is the one I use |
+| **PC, Steam** | ![should work](https://img.shields.io/badge/should%20work-D9A400) | Same files as GOG as far as I can see, but I haven't built with it |
+| **PC, Ubisoft Connect** | ![not tested](https://img.shields.io/badge/not%20tested-D9A400) | Probably fine |
+| **Enhanced Edition (2026)** | ![doesn't work](https://img.shields.io/badge/doesn%27t%20work-C2352B) | You need the PC game from 2012 |
+
+Not sure about your PC version? Look in its `GameData` folder. If `bundle_PC.ipk` (about 2 GB), `intro.bik`, `cine_fin.bik` and
+`rolling_demo.bik` are in there, you're good.
+
+If you got it working with Steam or Ubisoft Connect, [let me know](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues)!
+
+### What you need
+
+- The Wii version and the PC version of the game. The Wii version is the actual game, the HD textures and videos come from the PC version
+- A Wii U with [Aroma](https://aroma.foryour.cafe/) and a FAT32 SD card with 6 GB free
+- A PC with Windows 10 or 11 and 16 GB free
+- An image of your Wii disc (`.iso`, `.rvz`, `.wbfs`, `.wia`, `.ciso` or `.gcz`). You can dump your own disc on a Wii or Wii U with
+  [CleanRip](https://github.com/emukidid/cleanrip)
 
 ## What's different from the original port
 
+**Playing together**
 - [Online co-op](#online) with friends, public rooms and a leaderboard
-- A new main menu, achievements, a music page and Miiverse
-- The Workshop: characters and standees from GameBanana, picked and downloaded in the game
+- [The Workshop](#the-workshop), with characters and standees from GameBanana
+- Achievements and Miiverse
+
+**Picture and sound**
 - 720p, with almost 1,800 textures from the PC version. In really busy scenes the resolution drops a bit to keep the game running smoothly
 - The 720p intro, title demo and ending from the PC version
-- HD button icons that match your controller, and the Pro Controller shows up as a Pro Controller
-- A and B work like in other Wii U games, and B also jumps
-- An optional GamePad screen with your time, Lums and Electoons
-- Controls, Players and Language in the pause menu
-- Player 1 can use a sideways Wii Remote
+- A new main menu and a music page
 - Its own icon, boot screen and boot sound
-- A faster renderer and a bunch of bug fixes
+
+**Controls**
+- HD button icons that match your controller, also for the Pro Controller
+- A and B work like in other Wii U games, and B also jumps
+- Player 1 can use a sideways Wii Remote
+- [Your time, Lums and Electoons on the GamePad](#the-gamepad-screen), if you want
+- Controls, Players and Language in the pause menu
+
+It also has a faster renderer and a bunch of bug fixes.
 
 ## Online
 
@@ -60,53 +115,28 @@ Playing on another server? Put a file `online.txt` in the `rayman` folder on the
 ## The Workshop
 
 You find it in the main menu. It shows characters and standees that people made for GameBanana. Pick one and the game downloads it
-from GameBanana itself. The characters you got are waiting in the Snoring Tree. Nothing of it is in this repository: the work belongs to the people who made it, and their
-names are shown with it. Some mods can't work on the Wii U, those are left out where we know them.
+from GameBanana itself. The characters you got are waiting in the Snoring Tree.
+
+Everything in there belongs to the people who made it. Their names are shown in the game, and none of it is in this repository.
+Some mods can't work on the Wii U, we leave those out when we know about them.
 
 ## The GamePad screen
 
-By default the GamePad shows the same picture as the TV, so you can play off-TV. Tap it and pick **GamePad screen** if you'd
-rather see your stats. The game remembers what you picked.
+The GamePad shows the same picture as the TV, so you can play off-TV. Tap it and pick **GamePad screen** if you'd rather see your
+time, Lums, Electoons and players. The game remembers what you picked.
 
-![Tap the GamePad to get the button for its own screen](docs/images/gamepad-button.jpg)
-
-You'll see the level and your time at the top, your Lums and the goals on the left, and the Electoons you found on the right. The
-players are in the middle. When you get a Lum King the Lum wears a crown, and a new Electoon jumps into its spot.
-
-![The crown, an Electoon on its way to the medallion and three players](docs/images/gamepad-example.jpg)
+![The GamePad with the level, the time, the Lums, the Electoons and three players](docs/images/gamepad-example.jpg)
 
 *The numbers in this one are made up, just to show everything at once.*
 
-The buttons at the bottom are touch buttons: back to the game picture, pause, and language.
-
 ## Make your own copy
 
-You need the Wii version and the PC version. The Wii version is the actual game, the PC version is only there for the HD
-textures and videos. You don't have to know how to program.
-
-### Which versions work?
-
-- **Wii:** only the European disc (`SOJP41`). With any other region the program stops and tells you.
-- **PC, GOG:** works, this is the one I use.
-- **PC, Steam:** should work. The files look the same as GOG's, but I haven't built with it myself.
-- **PC, Ubisoft Connect:** probably works, not tested.
-- **Enhanced Edition (2026):** doesn't work. You need the original PC game from 2012.
-
-Not sure about your PC version? Look in its `GameData` folder. If `bundle_PC.ipk` (about 2 GB), `intro.bik`, `cine_fin.bik` and
-`rolling_demo.bik` are in there, you're good.
-
-If you got it working with Steam or Ubisoft Connect, [let me know](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues)!
-
-### What else you need
-
-- A Wii U with [Aroma](https://aroma.foryour.cafe/) and a FAT32 SD card with 6 GB free
-- A PC with Windows 10 or 11 and 16 GB free
-- An image of your Wii disc (`.iso`, `.rvz`, `.wbfs`, `.wia`, `.ciso` or `.gcz`). You can dump your own disc on a Wii or Wii U with
-  [CleanRip](https://github.com/emukidid/cleanrip)
+You don't have to know how to program. Installing the programs is the most work, and you only do that once.
 
 ### Step 1: install the programs
 
-You only do this once.
+<details>
+<summary>Show step 1</summary>
 
 1. Install [Python](https://www.python.org/downloads/) 3.10 or newer. Tick **Add python.exe to PATH** in the first window.
 2. Install [devkitPro](https://devkitpro.org/wiki/Getting_Started) with the Windows installer and leave the folder at `C:\devkitPro`. You won't
@@ -121,7 +151,12 @@ You only do this once.
 
 It also needs ffmpeg, ninja, two Python packages (numpy and Pillow) and glslcompiler.rpl, but the build program can get those for you.
 
+</details>
+
 ### Step 2: build the game
+
+<details>
+<summary>Show step 2</summary>
 
 1. Download `Rayman-Origins-Wii-U-Edition-v2.0.zip` from the
    [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Not the one called *Source code*.
@@ -136,17 +171,27 @@ It usually finds the PC version by itself. If it doesn't:
 - GOG: usually `C:\GOG Games\Rayman Origins`
 - Ubisoft Connect: usually `C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Rayman Origins`
 
+</details>
+
 ### Step 3: put it on your Wii U
+
+<details>
+<summary>Show step 3</summary>
 
 Put your Wii U's SD card in the PC. When the build is done, it asks if you want the game copied to the card. Say `y`, eject the card,
 put it back in the Wii U and start Aroma. The game is in the Wii U Menu.
 
 You can also do it by hand: copy the `wiiu` and `rayman` folders from `build\out\sd` to the root of the card.
 
+</details>
+
 ### Updating
 
 Double-click `Update.bat` in the folder where you built the game. It downloads the newest version, builds it with the same choices
 as last time and copies it to your card if you want. It only copies what changed, and your saves stay where they are.
+
+<details>
+<summary>Coming from v1.1.3 or older, or from the version on the Wii U Menu</summary>
 
 On v1.1.3 or older you don't have `Update.bat` yet, so download the new ZIP one more time and do step 2 and 3 again.
 
@@ -154,7 +199,12 @@ Did you install the game on the Wii U Menu? That version is gone since v1.1.4, b
 game. Please switch to the SD card version. Once that works you can delete the installed one in *System Settings*, under
 *Data Management*. Your old saves don't come along, sorry.
 
+</details>
+
 ### Something goes wrong
+
+<details>
+<summary>Show the messages and what to do</summary>
 
 | What you see | What to do |
 |---|---|
@@ -170,6 +220,8 @@ game. Please switch to the SD card version. Once that works you can delete the i
 | *The server does not answer* | Check the internet connection of the Wii U, and try again later |
 | The game isn't in the Wii U Menu | Check that Aroma is on and that `wiiu/apps/rayman-origins.wuhb` is on the card |
 
+</details>
+
 Still stuck? [Open an issue](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues), paste the text from the window and tell me which PC
 version you have. Don't attach any game files.
 
@@ -181,9 +233,14 @@ version you have. Don't attach any game files.
 
 **Mac or Linux?** The build program is Windows only.
 
+**Does it work on Tiramisu?** No, only on Aroma.
+
 **Cemu?** This is made for a real Wii U, I don't support Cemu.
 
 ### Building from the command line
+
+<details>
+<summary>Show the command</summary>
 
 ```
 python edition/build_edition.py --disc game.rvz --pc "C:\GOG Games\Rayman Origins" --glslcompiler glslcompiler.rpl
@@ -193,6 +250,8 @@ You need `glslcompiler.rpl` v0.2.0 from [CafeGLSL](https://github.com/Exzap/Cafe
 `icon.png` (128x128), `tv.png` (1280x720) and `drc.png` (854x480), and `--logo-film FILE.bik` changes the opening logo. `--help` shows the rest.
 
 How the port works is in [`docs/original-port.md`](docs/original-port.md). The stuff this edition adds is in `edition/` and `port/src`.
+
+</details>
 
 ## Credits
 
