@@ -1,6 +1,6 @@
 """Asks for everything step by step and then builds the game (build_edition.py). Started by "Build Wii U Edition.bat",
 and with --again by "Update.bat": then it only asks what it does not know from last time."""
-import hashlib, importlib, json, os, shutil, subprocess, sys, urllib.request, webbrowser
+import hashlib, importlib, json, os, shutil, site, subprocess, sys, urllib.request, webbrowser
 
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.dirname(HERE); sys.path.insert(0, HERE)
 SAVED = os.path.join(ROOT, 'build', 'wizard.json')  # the choices of last time
@@ -34,17 +34,26 @@ def sha256(path):
     with open(path, 'rb') as f: return hashlib.sha256(f.read()).hexdigest()
 
 
+def pip(*packages):
+    subprocess.run([sys.executable, '-m', 'pip', 'install', *packages])
+    own = site.getusersitepackages()  # where pip puts them when Python's own folder may not be written: new to this program the first time
+    if os.path.isdir(own) and own not in sys.path: site.addsitedir(own)
+    importlib.invalidate_caches()
+
+
 def programs(b):
     """What the build needs. Offers to install what can be installed with one command."""
     from paths import first
     while True:
         dkp = first(r'C:\devkitPro\opt\devkitpro', r'C:\devkitPro', os.environ.get('DEVKITPRO'))
         have = {'devkitPro with the Wii U tools': all(os.path.exists(os.path.join(dkp, *p)) for p in (('devkitPPC', 'bin'), ('wut', 'lib', 'libwut.a'), ('tools', 'bin', 'wuhbtool.exe'))) if dkp else False,
-                'ffmpeg': bool(b.find_ffmpeg()), 'ninja': bool(b.find_ninja())}
+                'ffmpeg': bool(b.find_ffmpeg()), 'ninja': bool(b.find_ninja()), 'numpy and Pillow': all(b.find_package(n) for n in b.PACKAGES)}
         for n, ok in have.items(): print('  [%s] %s' % ('ok' if ok else '  ', n))
         if all(have.values()): return
         if not have['ninja'] and yes('\nninja is missing. Install it now (pip install ninja)?'):
-            subprocess.run([sys.executable, '-m', 'pip', 'install', 'ninja']); importlib.invalidate_caches()
+            pip('ninja')
+        if not have['numpy and Pillow'] and yes('\nnumpy or Pillow is missing, two packages of Python. Install them now (pip install numpy Pillow)?'):
+            pip(*b.PACKAGES.values())
         if not have['ffmpeg']:
             if shutil.which('winget') and yes('\nffmpeg is missing. Install it now (winget install Gyan.FFmpeg)?'):
                 subprocess.run(['winget', 'install', '--id', 'Gyan.FFmpeg', '-e'])
@@ -96,9 +105,9 @@ def to_card(out):
 
 
 def main(again=False):
-    print('Rayman Origins: Wii U Edition\n\nThis makes the game from your own Wii disc and your own PC version. It takes about 5 minutes of\n'
-          'work for the computer and 15 GB of space. What it makes contains the game: keep it to yourself.')
-    if shutil.disk_usage(ROOT).free < 15e9 and not yes('\nThis drive has less than 15 GB free. Go on anyway?'): return
+    print('Rayman Origins: Wii U Edition\n\nThis makes the game from your own Wii disc and your own PC version. It takes about 10 minutes of\n'
+          'work for the computer and 16 GB of space. What it makes contains the game: keep it to yourself.')
+    if shutil.disk_usage(ROOT).free < 16e9 and not yes('\nThis drive has less than 16 GB free. Go on anyway?'): return
     try:
         with open(SAVED, encoding='utf-8') as f: old = json.load(f)
     except (OSError, ValueError): old = {}
@@ -110,7 +119,7 @@ def main(again=False):
     again = again and os.path.exists(old.get('disc') or '?') and os.path.isdir(old.get('pc') or '?') \
         and (not pics or os.path.isdir(pics))
     if again:
-        print('\nThe choices of last time:\n  Wii disc    %s\n  PC version  %s\n  Pictures    %s' % (old['disc'], old['pc'], pics or 'simple ones'))
+        print('\nThe choices of last time:\n  Wii disc    %s\n  PC version  %s\n  Pictures    %s' % (old['disc'], old['pc'], pics or 'made from your game'))
         again = yes('Use these again?')
 
     head(1, 'PROGRAMS'); programs(b); glsl = shader_compiler()
@@ -141,7 +150,7 @@ def main(again=False):
         if not ok(pc): print('No GameData\\bundle_PC.ipk in that folder. Choose the folder that has GameData in it.')
 
     if not again: print('\nYour own icon.png (128x128), tv.png (1280x720) and drc.png (854x480) for the Wii U Menu and the boot screen?')
-    if not again: pics = choose('Folder with your pictures', folder=True) if yes('Use your own pictures? (n = simple ones are made)') else ''
+    if not again: pics = choose('Folder with your pictures', folder=True) if yes('Use your own pictures? (n = they are made from your game)') else ''
     with open(SAVED, 'w', encoding='utf-8') as f: json.dump({'disc': disc, 'pc': pc, 'pictures': pics}, f)
 
     head(4, 'BUILDING')
@@ -151,7 +160,7 @@ def main(again=False):
 
     out = os.path.join(ROOT, 'build', 'out'); print('\n' + '=' * 70 + '\n  READY\n' + '=' * 70)
     if to_card(out): print('\nPut the card back in the Wii U, start Aroma and choose Rayman Origins: Wii U Edition in the Wii U Menu.')
-    else: print('\nFOR THE SD CARD\n  1. Copy the folders in build\\out\\sd ("wiiu" and "rayman") to the root of your SD card (5 GB).\n'
+    else: print('\nFOR THE SD CARD\n  1. Copy the folders in build\\out\\sd ("wiiu" and "rayman") to the root of your SD card (6 GB).\n'
                 '  2. Start Aroma on the Wii U and choose Rayman Origins: Wii U Edition in the Wii U Menu.')
     print('\nA newer version later on? Double-click "Update.bat" in this folder.')
     print('\nHave fun! Keep these files to yourself: they contain the game.')

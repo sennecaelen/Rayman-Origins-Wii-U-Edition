@@ -4,10 +4,14 @@
   <img src="https://img.shields.io/badge/Wii%20U-Aroma-009AC7" alt="Wii U with Aroma">
   <img src="https://img.shields.io/badge/TV-720p-E8641B" alt="720p on the TV">
   <img src="https://img.shields.io/badge/textures-HD-C2185B" alt="HD textures">
+  <a href="#online"><img src="https://img.shields.io/badge/online-2--4%20players-6B4FD6" alt="Online with 2 to 4 players"></a>
   <img src="https://img.shields.io/badge/controllers-GamePad%20%C2%B7%20Pro%20%C2%B7%20Wii%20Remote-2FA35A" alt="GamePad, Pro Controller and Wii Remote">
 </p>
 
 <p align="center">
+  <img src="https://img.shields.io/badge/Workshop-GameBanana-D9A400?logo=gamebanana&amp;logoColor=white" alt="Workshop with skins from GameBanana">
+  <img src="https://img.shields.io/badge/Miiverse-supported-7AB800" alt="Miiverse supported">
+  <img src="https://img.shields.io/badge/server-Protarium-3B6EDC" alt="Online server by Protarium">
   <a href="https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest"><img src="https://img.shields.io/github/v/release/sennecaelen/Rayman-Origins-Wii-U-Edition?label=version&amp;logo=github&amp;color=E8641B" alt="Newest version"></a>
   <a href="https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases"><img src="https://img.shields.io/github/downloads/sennecaelen/Rayman-Origins-Wii-U-Edition/total?label=downloads&amp;logo=github&amp;color=00A5C0" alt="Downloads"></a>
 </p>
@@ -24,7 +28,10 @@ This is a fan project. It has nothing to do with Ubisoft or Nintendo.
 
 ## What's different from the original port
 
-- 720p, with 1,765 textures from the PC version. In really busy scenes the resolution drops a bit to keep the game running smoothly
+- [Online co-op](#online) with friends, public rooms and a leaderboard
+- A new main menu, achievements, a music page and Miiverse
+- The Workshop: characters and standees from GameBanana, picked and downloaded in the game
+- 720p, with almost 1,800 textures from the PC version. In really busy scenes the resolution drops a bit to keep the game running smoothly
 - The 720p intro, title demo and ending from the PC version
 - HD button icons that match your controller, and the Pro Controller shows up as a Pro Controller
 - A and B work like in other Wii U games, and B also jumps
@@ -33,6 +40,26 @@ This is a fan project. It has nothing to do with Ubisoft or Nintendo.
 - Player 1 can use a sideways Wii Remote
 - Its own icon, boot screen and boot sound
 - A faster renderer and a bunch of bug fixes
+
+## Online
+
+Pick **Online** in the main menu. You can make a room for friends, for everyone, or one that only opens with a code, and choose the
+level together. You don't have to set anything up, the game knows the server.
+With an account of Protarium on your Wii U you also see your friends list. Without one you can always play with a code.
+
+- Everyone needs the same version of the game. If a room has another version, the game tells you. Then everyone runs `Update.bat`
+- Two players is what we tested the most. Three or four works, but see it as experimental
+- Your own progress stays as it is, online play has a save of its own
+- Your name and your times and scores can be on the leaderboard, which is also a public web page. The game tells you, and you can hide
+  your name there
+
+Playing on another server? Put a file `online.txt` in the `rayman` folder on the card, with `server = the.address:4406` in it.
+
+## The Workshop
+
+You find it in the main menu. It shows characters and standees that people made for GameBanana. Pick one and the game downloads it
+from GameBanana itself. The characters you got are waiting in the Snoring Tree. Nothing of it is in this repository: the work belongs to the people who made it, and their
+names are shown with it. Some mods can't work on the Wii U, those are left out where we know them.
 
 ## The GamePad screen
 
@@ -70,8 +97,8 @@ If you got it working with Steam or Ubisoft Connect, [let me know](https://githu
 
 ### What else you need
 
-- A Wii U with [Aroma](https://aroma.foryour.cafe/) and a FAT32 SD card with 5 GB free
-- A PC with Windows 10 or 11 and 15 GB free
+- A Wii U with [Aroma](https://aroma.foryour.cafe/) and a FAT32 SD card with 6 GB free
+- A PC with Windows 10 or 11 and 16 GB free
 - An image of your Wii disc (`.iso`, `.rvz`, `.wbfs`, `.wia`, `.ciso` or `.gcz`). You can dump your own disc on a Wii or Wii U with
   [CleanRip](https://github.com/emukidid/cleanrip)
 
@@ -90,15 +117,15 @@ You only do this once.
 
    Press Enter if it asks which packages you want, then `Y`. Close the window when it's done.
 
-It also needs ffmpeg, ninja and glslcompiler.rpl, but the build program can get those for you.
+It also needs ffmpeg, ninja, two Python packages (numpy and Pillow) and glslcompiler.rpl, but the build program can get those for you.
 
 ### Step 2: build the game
 
-1. Download `Rayman-Origins-Wii-U-Edition-v1.1.4.zip` from the
+1. Download `Rayman-Origins-Wii-U-Edition-v2.0.zip` from the
    [latest release](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest). Not the one called *Source code*.
 2. Extract the whole ZIP. Don't start anything from inside it.
 3. Double-click `Build Wii U Edition.bat`. If Windows complains, click *More info* and *Run anyway*.
-4. Pick your Wii disc image and your PC version when it asks. If it wants to know about your own pictures, just type `n`.
+4. Pick your Wii disc image and your PC version when it asks. If it wants to know about your own pictures, just type `n`: the icon and boot screen are then made from your game.
 5. Wait. This takes a few minutes, longer on a slow PC.
 
 It usually finds the PC version by itself. If it doesn't:
@@ -137,6 +164,8 @@ game. Please switch to the SD card version. Once that works you can delete the i
 | *this is not Rayman Origins for Wii, Europe* | Your disc is from another region |
 | It stops at *Building the program* and shows file names starting with `._` | You extracted the ZIP on a Mac. Copy the ZIP to the PC and extract it there |
 | *ninja failed* with *can't open file ...toolsdownload_tool.py* | That was a bug in v1.1.2 and older, get the latest version |
+| *The room has another version of the game* | Everyone in the room runs `Update.bat`, so that you all have the newest version |
+| *The server does not answer* | Check the internet connection of the Wii U, and try again later |
 | The game isn't in the Wii U Menu | Check that Aroma is on and that `wiiu/apps/rayman-origins.wuhb` is on the card |
 
 Still stuck? [Open an issue](https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/issues), paste the text from the window and tell me which PC
@@ -166,8 +195,11 @@ How the port works is in [`docs/original-port.md`](docs/original-port.md). The s
 ## Credits
 
 - **PeperNuts** for the native Wii U port this is built on
+- **Katsu** for [**Protarium**](https://protarium.online): the server that online play runs on, the friends list and Miiverse
+- rule86ofinternet for the Cloudflare server
 - Exzap for [CafeGLSL](https://github.com/Exzap/CafeGLSL), the shader compiler
 - The people behind [decomp-toolkit](https://github.com/encounter/decomp-toolkit) and [wut](https://github.com/devkitPro/wut)
+- curl, Mbed TLS, zlib and Brotli, for the connection to GameBanana ([licences](port/lib))
 - Ubisoft Montpellier for Rayman Origins
 
 Rayman Origins is a trademark of Ubisoft Entertainment.

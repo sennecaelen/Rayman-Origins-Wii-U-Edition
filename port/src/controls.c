@@ -15,12 +15,14 @@
 #include <string.h>
 #include <sys/stat.h>
 
+#include "mainmenu.h"
 #include "port.h"
+#include "music_tab.h"
 
 #define NUM_PLAYERS 4
 int port_controls[CONTROLS]; // see port.h
 
-static const struct { const char *name; int choices; } sItems[CONTROLS] = {{"jump", 3}, {"buttons", 2}, {"rumble", 2}, {"padplayer", NUM_PLAYERS}, {"language", LANGUAGES + 1}, {"padscreen", 2}};
+static const struct { const char *name; int choices; } sItems[CONTROLS] = {{"jump", 3}, {"buttons", 2}, {"rumble", 2}, {"padplayer", NUM_PLAYERS}, {"language", LANGUAGES + 1}, {"padscreen", 2}, {"music", SONGS + 1}};
 
 // Next to the saves: sd:/rayman/save/nand/controls.txt, or in the installed title's save area.
 static void settings_path(char *out, size_t size) { snprintf(out, size, "%s/controls.txt", port_save_root()); }
@@ -95,7 +97,7 @@ void port_menu_back_game(void *menus); // UIMenuManager::showPreviousMenu
 STUB(port_menu_back_game, "0xDEAD0005");
 
 // Is a menu open, as opposed to one of the pages the game draws over a level?
-int port_in_menu(void)
+int port_page_open(void)
 {
    static const uint32_t over[] = {0x8EEE0DA4, 0x2BDB9EB1, 0x2373FE07, 0x3F936298}; // contexticons, sequencetext, tutorial_menu, trcsavenotification
    uint8_t *m = port_menus;
@@ -105,6 +107,9 @@ int port_in_menu(void)
       if (page == over[i]) return 0;
    return 1;
 }
+
+int port_in_menu(void) { return port_mainmenu.screen || port_page_open(); }
+void port_menu_previous(void *menus); // mainmenu.c: showPreviousMenu, or the main menu
 
 #define BUTTON_OPEN 0x57550000u
 #define BUTTON_BACK 0x57550005u
@@ -127,7 +132,7 @@ void port_menu_item(void *listener, uint8_t *item)
       return;
    }
    if (id == BUTTON_OPEN || id == BUTTON_PLAYERS || id == BUTTON_SWITCHES || id == BUTTON_LANGUAGES) return; // the game opens the page itself
-   if (id == BUTTON_BACK) { port_menu_back_game(port_menus); return; }
+   if (id == BUTTON_BACK) { port_menu_previous(port_menus); return; }
    if (id >= BUTTON_LANGUAGE) {
       int l = (int)(id - BUTTON_LANGUAGE);
       if (port_controls[CONTROL_LANGUAGE] == l + 1 || !port_language_set(l)) return;
@@ -142,8 +147,12 @@ void port_menu_item(void *listener, uint8_t *item)
       if (port_controls[CONTROL_PADPLAYER] != was) port_controls_save();
       return;
    }
-   int k = (int)(id - BUTTON_OPEN) - 1;
-   port_controls[k] = (port_controls[k] + 1) % sItems[k].choices;
+   port_control_next((int)(id - BUTTON_OPEN) - 1, 1);
+}
+
+void port_control_next(int k, int by) // also of the Dream menu
+{
+   port_controls[k] = (port_controls[k] + by + sItems[k].choices) % sItems[k].choices;
    WHBLogPrintf("[controls] %s: %d", sItems[k].name, port_controls[k]);
    if (k == CONTROL_RUMBLE) port_rumble_changed();
    port_controls_save();

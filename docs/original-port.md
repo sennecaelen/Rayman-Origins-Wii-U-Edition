@@ -129,7 +129,7 @@ separated by spaces or new lines:
 
 ## Logs
 
-`python port/tools/udplog.py` on a PC on the same network shows the live log (UDP port 4405). Crashes show a
+With `netlog` in `port.cfg`, `python port/tools/udplog.py` on a PC on the same network shows the live log (UDP port 4405). Crashes show a
 report on screen and in the log; HOME Menu steps are also written to `sd:/rayman/home_log.txt`.
 
 ## Known issues

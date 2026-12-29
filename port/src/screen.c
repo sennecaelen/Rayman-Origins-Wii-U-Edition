@@ -18,6 +18,7 @@ int socket_lib_init(void); // nsysnet (wut: nsysnet/_socket.h)
 #include <whb/log.h>
 
 #include <stdio.h>
+#include <sys/stat.h>
 #include <stdio.h>
 #include <string.h>
 #include <unistd.h>
@@ -141,7 +142,7 @@ static uint8_t sUdpStack[0x8000] __attribute__((aligned(16)));
 static int sSock = -1;
 static volatile uint32_t sSent;
 
-// "sdlog" in port.cfg: the same lines also go to sd:/rayman/log.txt, written through to the card
+// "netlog" in port.cfg: every line goes to all of the own network, for port/tools/udplog.py. "sdlog": the same lines go to sd:/rayman/log.txt, written through to the card
 // a few times a second, so a crash or freeze leaves its log behind without a PC listening.
 static FILE *sSdLog;
 static int sSdDirty;
@@ -170,13 +171,15 @@ static int udp_open(void)
 static int udp_main(int argc, const char **argv)
 {
    if (port_cfg("sdlog")) {
+      mkdir("fs:/vol/external01/rayman", 0777);
       // the log of the session before stays readable as log_prev.txt
       remove("fs:/vol/external01/rayman/log_prev.txt");
       rename("fs:/vol/external01/rayman/log.txt", "fs:/vol/external01/rayman/log_prev.txt");
       sSdLog = fopen("fs:/vol/external01/rayman/log.txt", "w");
    }
    socket_lib_init();
-   int sock = udp_open();
+   const int net = port_cfg("netlog"); // only when asked for: names of friends and codes of rooms are in it
+   int sock = net ? udp_open() : -1;
    uint32_t failed = 0; // lines that could not be sent since the last one that could
    OSTime reopened = 0;
    struct sockaddr_in a;
@@ -203,6 +206,7 @@ static int udp_main(int argc, const char **argv)
          int ok = sock >= 0 && sendto(sock, line, n, 0, (struct sockaddr *)&a, sizeof(a)) >= 0;
          int err = ok ? 0 : errno;
          sdlog_line(line, n);
+         if (!net) continue;
          // The network log once stopped for good in the middle of a game (test 1) while the card's went
          // on: say why (on the card, and to the PC once it hears us again) and take a new socket.
          if (ok && failed) {

@@ -11,6 +11,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "mainmenu.h"
 #include "port.h"
 
 #define STUB(name, word) \
@@ -76,13 +77,19 @@ void port_pad_info(PadInfo *out)
 void port_level_empty(void *gm)
 {
    sReset = 1;
+   WHBLogPrintf("[awards] level begins or ends");
+   port_award_restart();
    port_level_empty_game(gm);
 }
 
 // A Lum is taken: is it a king? In place of the calls in Ray_AILums2Behavior::setState.
+void port_sync_lum(uint8_t *lum); // sync.c: whose it is
 void port_lum_picked(uint8_t *lum, int red, int king)
 {
-   if (*(int *)(*(uint8_t **)(lum + 4) + 0x18)) sNow.kings++;
+   int isKing = *(int *)(*(uint8_t **)(lum + 4) + 0x18) != 0;
+   if (isKing) sNow.kings++;
+   port_award_lum(isKing);
+   port_sync_lum(lum);
    port_lum_music_game(lum, red, king);
 }
 
@@ -147,6 +154,7 @@ void port_pad_touch(int down, int x, int y) // 854 x 480
 {
    static int was, started = -1;
    OSTime now = OSGetTime();
+   if (port_mainmenu_touch(down, x, y)) { was = down; started = port_pad_down = -1; return; }
    if (!sPicture) return;
    if (!port_pad_screen()) {
       if (down && !was) {
@@ -171,7 +179,7 @@ void port_pad_touch(int down, int x, int y) // 854 x 480
          port_controls[CONTROL_PADSCREEN] = 0;
          WHBLogPrintf("[pad screen] game picture");
          sSave = 1;
-      } else if (b > 0) {
+      } else if (b > 0 && (b != 2 || !port_mainmenu_ask(TAB_PROGRESS))) { // online: the language, as before
          sAsk = b;
       }
    }

@@ -7,7 +7,9 @@
 #define PAD_QUADS 700
 
 typedef struct { float pos[4], col[4]; } PadVertex;
-static int sPadPicture = -1, uPadTex;
+static int sPadPicture = -1, sPadPictureTv = -1, uPadTex;
+#define PAD_TV_ID 0x57495051u // the same, one and a half times as large: for the TV, in the menus (edition/art/pad_tv.py)
+static int sPadOnTv;
 static PadVertex *sPadVerts, *sPadV; // for 4 frames; the current one
 static int sPadN;
 
@@ -18,6 +20,7 @@ static void pad_init(void) // render thread, after hd_init
          if (sHdFile[i].hash[1] == PAD_CHECK) sPadPicture = (int)i;
          else WHBLogPrintf("[pad screen] own.hd is of another version");
       }
+   for (uint32_t i = 0; i < sHdCount; i++) if (sHdFile[i].own && sHdFile[i].hash[0] == PAD_TV_ID && sHdFile[i].hash[1] == PAD_CHECK) sPadPictureTv = (int)i;
    if (sHavePad && sPadPicture >= 0 && !port_cfg("nopadscreen")) sPadVerts = MEMAllocFromDefaultHeapEx(4 * 6 * PAD_QUADS * sizeof(PadVertex), 256);
    if (!sPadVerts) {
       WHBLogPrintf("[pad screen] none (shader %d, picture %d)", sHavePad, sPadPicture);
@@ -307,6 +310,7 @@ static void pad_draw_medal(const PadInfo *p, double now, int jumping)
    pad_write(pad_number(p->slots), w, 136, 23, DARK, NO_EDGE, 0, 0);
 }
 
+#include "lobby.h"
 static int pad_head(uint32_t who)
 {
    static const struct { uint32_t id; uint8_t head; } heads[] = {
@@ -317,6 +321,7 @@ static int pad_head(uint32_t who)
       {0x3CC3E54Du, PAD_HEAD_TEENSY_A6}, {0x8783D7D0u, PAD_HEAD_TEENSY_A7}, {0x6191D1D3u, PAD_HEAD_TEENSY_A8},
       {0xD1B2A380u, PAD_HEAD_TEENSY_A9}, {0x99141D4Eu, PAD_HEAD_TEENSY_A10}};
    for (unsigned i = 0; i < sizeof(heads) / sizeof(heads[0]); i++) if (heads[i].id == who) return heads[i].head;
+   for (int i = CHARACTERS; i < CHARACTERS + port_extras; i++) if (port_character_id(i) == who) return pad_head(kCharacters[port_character_like(i)]);
    static uint32_t logged;
    if (who != logged) { logged = who; WHBLogPrintf("[pad screen] no head for character %08X", (unsigned)who); }
    return -1;
@@ -343,12 +348,14 @@ static void pad_draw_players(const PadInfo *p)
    }
 }
 
+extern int port_net; // net.h
+static const uint16_t *menu_dream_word(void); // gx_menu.h
 static void pad_draw_button(int i, uint32_t text, int down)
 {
    float x = 18 + 278 * (float)i, z = down ? 0.95f : 1;
    PadLook k = {z, z, 0, down ? 0xD0C0B0 : 0xFFFFFF, 1};
    pad_look(PAD_BUTTON0 + i, x + 131 * (1 - z), 416 + 25 * (1 - z), k);
-   pad_write(pad_words(text), x + 131, 430, 22, 0xFFFFFF, EDGE, 0.5f, 236);
+   pad_write(text == T_LANGUAGE && !port_net ? menu_dream_word() : pad_words(text), x + 131, 430, 22, 0xFFFFFF, EDGE, 0.5f, 236);
 }
 
 static uint32_t pad_world_colour(uint32_t world)
@@ -414,6 +421,45 @@ static void pad_build(const PadInfo *p, double now)
    pad_draw_button(2, T_LANGUAGE, down == 2);
 }
 
+static int sZoomNow;
+static void zoom_own(const GX2Texture *t, const PadVertex *q, int quads, int tv);
+static void pad_submit(GX2Texture *t, PadVertex *verts, int quads)
+{
+   if (sPadOnTv && sPadPictureTv >= 0 && t == hd_use((uint32_t)sPadPicture * 2 + 1, sFrame)) {
+      GX2Texture *large = hd_use((uint32_t)sPadPictureTv * 2 + 1, sFrame);
+      if (large) t = large;
+   }
+   if (sZoomNow && t != &sShowTex[0]) zoom_own(t, verts, quads, sPadOnTv);
+   uint32_t bytes = (uint32_t)quads * 6 * sizeof(PadVertex);
+   DCFlushRange(verts, bytes);
+   GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, verts, bytes);
+   const WHBGfxShaderGroup *g = t == &sShowTex[0] ? &sShow : &sPad; // the moving picture has a shader of its own
+   GX2SetShaderMode(g->vertexShader->mode);
+   GX2SetFetchShader(&g->fetchShader);
+   GX2SetVertexShader(g->vertexShader);
+   GX2SetPixelShader(g->pixelShader);
+   GX2Sampler smp;
+   GX2InitSampler(&smp, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_LINEAR);
+   if (g == &sShow) {
+      int y = sampler_loc(g->pixelShader, "uLuma"), c = sampler_loc(g->pixelShader, "uChroma");
+      GX2SetPixelTexture(&sShowTex[0], (uint32_t)y);
+      GX2SetPixelSampler(&smp, (uint32_t)y);
+      GX2SetPixelTexture(&sShowTex[1], (uint32_t)c);
+      GX2SetPixelSampler(&smp, (uint32_t)c);
+   } else {
+      GX2SetPixelTexture(t, (uint32_t)uPadTex);
+      GX2SetPixelSampler(&smp, (uint32_t)uPadTex);
+   }
+   GX2SetColorControl(GX2_LOGIC_OP_COPY, 1, FALSE, TRUE);
+   GX2SetBlendControl(GX2_RENDER_TARGET_0, GX2_BLEND_MODE_SRC_ALPHA, GX2_BLEND_MODE_INV_SRC_ALPHA, GX2_BLEND_COMBINE_MODE_ADD, FALSE,
+                      GX2_BLEND_MODE_ZERO, GX2_BLEND_MODE_ONE, GX2_BLEND_COMBINE_MODE_ADD);
+   GX2SetTargetChannelMasks(GX2_CHANNEL_MASK_RGBA, 0, 0, 0, 0, 0, 0, 0);
+   GX2SetDepthOnlyControl(FALSE, FALSE, GX2_COMPARE_FUNC_ALWAYS);
+   GX2SetCullOnlyControl(GX2_FRONT_FACE_CCW, FALSE, FALSE);
+   GX2SetAttribBuffer(0, bytes, sizeof(PadVertex), verts);
+   GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, (uint32_t)quads * 6, 0, 1);
+}
+
 // On the GamePad, whose buffer is bound. Returns whether the own screen was drawn; if not, the game's picture goes there,
 // and pad_draw(1) after it draws the button to come here.
 static int pad_draw(int hint)
@@ -433,24 +479,49 @@ static int pad_draw(int hint)
       pad_follow(&info, now);
       pad_build(&info, now);
    }
-   uint32_t bytes = (uint32_t)sPadN * 6 * sizeof(PadVertex);
-   DCFlushRange(sPadV, bytes);
-   GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, sPadV, bytes);
-   GX2SetShaderMode(sPad.vertexShader->mode);
-   GX2SetFetchShader(&sPad.fetchShader);
-   GX2SetVertexShader(sPad.vertexShader);
-   GX2SetPixelShader(sPad.pixelShader);
-   GX2Sampler smp;
-   GX2InitSampler(&smp, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_LINEAR);
-   GX2SetPixelTexture(t, (uint32_t)uPadTex);
-   GX2SetPixelSampler(&smp, (uint32_t)uPadTex);
-   GX2SetColorControl(GX2_LOGIC_OP_COPY, 1, FALSE, TRUE);
-   GX2SetBlendControl(GX2_RENDER_TARGET_0, GX2_BLEND_MODE_SRC_ALPHA, GX2_BLEND_MODE_INV_SRC_ALPHA, GX2_BLEND_COMBINE_MODE_ADD, FALSE,
-                      GX2_BLEND_MODE_ZERO, GX2_BLEND_MODE_ONE, GX2_BLEND_COMBINE_MODE_ADD);
-   GX2SetTargetChannelMasks(GX2_CHANNEL_MASK_RGBA, 0, 0, 0, 0, 0, 0, 0);
-   GX2SetDepthOnlyControl(FALSE, FALSE, GX2_COMPARE_FUNC_ALWAYS);
-   GX2SetCullOnlyControl(GX2_FRONT_FACE_CCW, FALSE, FALSE);
-   GX2SetAttribBuffer(0, bytes, sizeof(PadVertex), sPadV);
-   GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, (uint32_t)sPadN * 6, 0, 1);
+   pad_submit(t, sPadV, sPadN);
    return 1;
+}
+
+// ---------------------------------------------------------------------------------------
+// "v1.2 is out!" over the game's picture, while its logo is on the screen (update.c, gx_banner.h)
+// ---------------------------------------------------------------------------------------
+#define NOTICE_QUADS 200
+static void notice_draw(void) // after the game's picture, on the TV and on the GamePad; built once a frame
+{
+   static const uint16_t *const texts[LANGUAGES][2] = {{u" is out!", u"Run Update.bat on your PC"},
+                                                       {u" est disponible !", u"Lance Update.bat sur ton PC"},
+                                                       {u" ist da!", u"Starte Update.bat auf deinem PC"},
+                                                       {u" ya está aquí!", u"Abre Update.bat en tu PC"},
+                                                       {u" è disponibile!", u"Avvia Update.bat sul tuo PC"},
+                                                       {u" is uit!", u"Start Update.bat op je pc"}};
+   static PadVertex *verts;
+   static uint32_t built = ~0u, from;
+   static int quads;
+   const char *v = port_update_version();
+   if (!v || !sPadVerts || !sLogoFrame || sFrame - sLogoFrame > 3) { from = 0; return; }
+   GX2Texture *t = hd_use((uint32_t)sPadPicture * 2 + 1, sFrame);
+   if (!t) return;
+   if (!verts && !(verts = MEMAllocFromDefaultHeapEx(4 * 6 * NOTICE_QUADS * sizeof(PadVertex), 256))) return;
+   PadVertex *now = verts + 6 * NOTICE_QUADS * (sFrame & 3);
+   if (built != sFrame) {
+      built = sFrame;
+      if (!from) { from = sFrame; WHBLogPrintf("[update] notice shown: %s", v); }
+      uint32_t age = sFrame - from;
+      float in = age < 20 ? (float)age / 20 : 1, y = 20 - 110 * (1 - in) * (1 - in); // slides in from above
+      int l = port_language();
+      uint16_t line[48];
+      int n = 0;
+      if (l == 3) line[n++] = 0xA1; // Spanish: an exclamation mark in front too
+      for (; *v && n < 20; v++) line[n++] = (uint8_t)*v;
+      for (const uint16_t *p = texts[l][0]; *p && n < 47; p++) line[n++] = *p;
+      line[n] = 0;
+      sPadV = now;
+      sPadN = 0;
+      pad_part(PAD_TITLE, 147, y);
+      pad_write(line, 427, y + 9, 25, 0xFFFFFF, EDGE, 0.5f, 500);
+      pad_write(texts[l][1], 427, y + 43, 13, 0xFFB52E, NO_EDGE, 0.5f, 500);
+      quads = sPadN;
+   }
+   if (quads <= NOTICE_QUADS) pad_submit(t, now, quads);
 }

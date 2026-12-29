@@ -6,6 +6,7 @@
 #define LOGO_ID 0x3C44FF13u   // logo_a's colour half
 static GxVertex *sBannerVerts; // 6 for each of 4 frames
 static int sLogo = -1, sBanner = -1, sLogoDraw = 0; // numbers in sHdFile; the applied state draws with the logo's texture
+static uint32_t sLogoFrame;                     // the last frame with the logo in it (sFrame)
 static int sHdFrom = -1, sHdTo;                 // draw with this texture instead of that one
 
 static void banner_init(void)
@@ -36,6 +37,7 @@ static int banner_draw(const GxPacket *pk, const GxCmd *c)
       for (int k = 0; k < 2; k++) { p[k][0] += x->pos[k] * u; p[k][1] += x->pos[k] * v; p[k][2] += x->pos[k]; }
    }
    if (n < 3) return 0;
+   sLogoFrame = sFrame;
    int ready = hd_use((uint32_t)sBanner * 2 + 1, sFrame) != NULL;
    double mu = su / n, mv = sv / n, a = uu / n - mu * mu, b = uv / n - mu * mv, d = vv / n - mv * mv, det = a * d - b * b;
    if (det < 1e-10) return 0;

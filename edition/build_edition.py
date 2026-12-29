@@ -17,11 +17,13 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 DOL = '0a2b590b87adfd696320f9e41d6653d99c1dbf39'
 NAME, SHORT, AUTHOR = 'Rayman Origins: Wii U Edition', 'Rayman Origins', 'PeperNuts port'
+HD = ('textures.hd', 'extra.hd', 'own.hd', 'lobby.bin', 'bones.bin', 'poses.pcm', 'award.pcm', 'music.pcm')
+PACKAGES = {'numpy': 'numpy', 'PIL': 'Pillow'}  # of Python: the name in it, and for pip
 FILMS = ('intro', 'cine_fin', 'rolling_demo')  # the PC version's, 720p; same film, same name
-STEPS = ('decomp', 'game', 'textures', 'art', 'rpx', 'sd')  # art before rpx: the program is built with the GamePad picture's layout
+STEPS = ('decomp', 'game', 'textures', 'art', 'online', 'rpx', 'sd')  # art and online before rpx: the program is built with the places in their files
 
 ABOUT = {'decomp': 'Taking the Wii game apart', 'game': 'Preparing its code for the Wii U', 'rpx': 'Building the program', 'textures': 'HD textures',
-         'art': 'Buttons, title, GamePad screen and boot sound', 'sd': 'Files for the SD card'}
+         'art': 'Buttons, title, menus, GamePad screen and boot sound', 'online': 'Characters, music and sounds of the online menu', 'sd': 'Files for the SD card'}
 
 
 def stop(text):
@@ -55,6 +57,11 @@ def find_ninja():
         d = d.strip('"'); p = os.path.join(d, 'ninja.exe' if os.name == 'nt' else 'ninja')
         if d and os.path.isfile(p) and not any(os.path.exists(os.path.join(d, n)) for n in ('msys-2.0.dll', 'cygwin1.dll')): return p
     return ''
+
+
+def find_package(name):
+    try: return importlib.import_module(name).__file__
+    except ImportError: return ''
 
 
 def extract(P, image):
@@ -103,6 +110,7 @@ def setup(a):
         (paths.FFMPEG, 'ffmpeg (on the PATH, or --ffmpeg)'),
         (paths.EDGE, 'Microsoft Edge (or --edge with another Chromium browser)'),
         (find_ninja(), 'ninja (pip install ninja)'),
+        *[(find_package(n), '%s (pip install %s)' % (p, p)) for n, p in PACKAGES.items()],
     ]
     if a.pictures: need += [(os.path.join(a.pictures, n + '.png'), n + '.png (--pictures)') for n in ('icon', 'tv', 'drc')]
     if a.logo_film: need.append((a.logo_film, 'the film (--logo-film)'))
@@ -154,25 +162,43 @@ def game(P, a):
 
 
 def rpx(P, a):
-    if not os.path.exists(os.path.join(P.WORK, 'gx_pad_tab.h')): stop('run the step "art" first: it makes gx_pad_tab.h')
+    for n, s in (('pad', 'art'), ('menu', 'art'), ('dream', 'art'), ('music', 'online')):
+        n = 'music_tab.h' if n == 'music' else 'gx_%s_tab.h' % n
+        if not os.path.exists(os.path.join(P.WORK, n)): stop('run the step "%s" first: it makes %s' % (s, n))
     import steps; logged(P, 'rpx', steps.rpx)
 
 
 def textures(P, a):
     script('hd/pack.py', os.path.join(P.WORK, 'mods', 'hd', 'textures.hd'), 'all')
+    script('hd/extra.py', os.path.join(P.WORK, 'mods', 'hd', 'extra.hd'))
 
 
 def art(P, a):
     d = os.path.join(P.WORK, 'art'); os.makedirs(d, exist_ok=True)
     script('art/draw.py', d); script('art/banner.py', d)
     script('art/pack_own.py', d, os.path.join(P.WORK, 'mods', 'hd', 'own.hd'))
-    script('art/pad_screen.py', d, os.path.join(P.WORK, 'mods', 'hd', 'own.hd'), os.path.join(P.WORK, 'gx_pad_tab.h'))
+    own = os.path.join(P.WORK, 'mods', 'hd', 'own.hd')
+    script('art/pad_screen.py', d, own, os.path.join(P.WORK, 'gx_pad_tab.h'))
+    script('art/menu_screen.py', d, own, os.path.join(P.WORK, 'gx_menu_tab.h'))
+    script('art/boot.py', d)
+    script('art/dream_screen.py', own, os.path.join(P.WORK, 'gx_dream_tab.h'))
+    script('art/menu_tv.py', own, own); script('art/pad_tv.py', own, own)  # the same two larger, for the TV
     script('art/boot_sound.py', os.path.join(d, 'bootSound.btsnd'))
+
+
+def online(P, a):
+    hd = lambda n: os.path.join(P.WORK, 'mods', 'hd', n)
+    script('art/lobby.py', hd('textures.hd'), os.path.join(P.DISC, 'files'), hd('lobby.bin'))
+    script('art/bones.py', hd('bones.bin')); script('art/poses.py', hd('poses.pcm')); script('art/award.py', hd('award.pcm'))
+    script('art/music.py', hd('music.pcm'))
 
 
 def mods(P, a, root):
     """The files used instead of the disc's, or next to them."""
-    for n in ('textures.hd', 'own.hd'): put(os.path.join(P.WORK, 'mods', 'hd', n), os.path.join(root, 'hd', n))
+    for n in HD: put(os.path.join(P.WORK, 'mods', 'hd', n), os.path.join(root, 'hd', n))
+    films = os.path.join(HERE, 'media', 'previews.mv')
+    if os.path.isfile(films): put(films, os.path.join(root, 'hd', 'previews.mv'))
+    else: print('edition/media/previews.mv is not here (it is in the ZIP of the release): the online menu shows pictures of the levels, no films')
     for n in FILMS: put(os.path.join(P.PC, n + '.bik'), os.path.join(root, n + '_16x9_WII.bik'))
     if a.logo_film: put(a.logo_film, os.path.join(root, 'sample_16x9_WII.bik'))
     loc = os.path.join(root, 'localisation', 'localisation.loc'); os.makedirs(os.path.dirname(loc), exist_ok=True)

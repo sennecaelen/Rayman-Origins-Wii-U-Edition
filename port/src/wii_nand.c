@@ -19,6 +19,7 @@
 #include <unistd.h>
 
 #include "port.h"
+#include "net.h"
 #include <coreinit/interrupts.h>
 #include <coreinit/thread.h>
 
@@ -34,7 +35,44 @@ static int no_save(void)
 #define NLOG(fmt, ...) do { OSThread *t_ = OSGetCurrentThread(); \
    WHBLogPrintf("[nand] " fmt " (thread %s, irq %d)", __VA_ARGS__, t_ && t_->name ? t_->name : "?", OSIsInterruptEnabled()); } while (0)
 
-#define SAVE_ROOT port_save_root()
+// Online the game has a save folder of its own: the player's own progress stays as it is. It starts as a copy, because the
+// title screen has seen these files already and would call a missing one damaged; nothing of them is loaded.
+static void make_dirs(const char *path);
+static char sOnlineRoot[128];
+static int copy_file(const char *from, const char *to)
+{
+   static uint8_t part[32768];
+   FILE *in = fopen(from, "rb");
+   if (!in) return 0;
+   FILE *out = fopen(to, "wb");
+   int ok = out != NULL;
+   for (size_t n; ok && (n = fread(part, 1, sizeof(part), in)) > 0;) ok = fwrite(part, 1, n, out) == n;
+   if (out && fclose(out)) ok = 0;
+   fclose(in);
+   return ok;
+}
+void port_save_online(void) // each time a game online begins, before port_sync is set
+{
+   static const char *const files[] = {"slot_0.sav", "slot_1.sav", "slot_2.sav", "banner.bin"};
+   char from[256], to[256];
+   snprintf(sOnlineRoot, sizeof(sOnlineRoot), "%s_online", port_save_root());
+   int n = 0;
+   for (unsigned i = 0; i < sizeof(files) / sizeof(files[0]); i++) {
+      snprintf(from, sizeof(from), "%s/title/00010000/53584f50/data/%s", port_save_root(), files[i]);
+      snprintf(to, sizeof(to), "%s/title/00010000/53584f50/data/%s", sOnlineRoot, files[i]);
+      make_dirs(to);
+      remove(to);
+      n += copy_file(from, to);
+   }
+   WHBLogPrintf("[nand] %d files for online play", n);
+}
+static const char *save_root(void)
+{
+   if (!port_sync) return port_save_root();
+   if (!sOnlineRoot[0]) port_save_online();
+   return sOnlineRoot;
+}
+#define SAVE_ROOT save_root()
 #define HOME_DIR "/title/00010000/53584f50/data"
 
 enum {

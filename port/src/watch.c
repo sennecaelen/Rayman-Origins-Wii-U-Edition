@@ -70,6 +70,7 @@ static int describe_threads(char *buf, size_t size)
    return n;
 }
 
+uint32_t port_stack_up(uint32_t sp, const OSThread *t); // wii_vi.c
 // One line: thread name, priority, state and the game return addresses up its saved stack.
 static void log_thread_stack(const char *tag, OSThread *t)
 {
@@ -83,14 +84,24 @@ static void log_thread_stack(const char *tag, OSThread *t)
    }
    uint32_t sp = t->context.gpr[1];
    for (int d = 0; d < 16 && n < (int)sizeof(tl) - 12; d++) {
-      if (sp < 0x10000000 || sp >= 0x50000000 || (sp & 3)) break;
-      uint32_t next = *(uint32_t *)sp;
-      if (next < 0x10000000 || next >= 0x50000000 || (next & 3)) break;
+      uint32_t next = port_stack_up(sp, t);
+      if (!next) break;
       uint32_t ra = *(uint32_t *)(next + 4);
       if (game_off(ra) != 0xFFFFFFFFu) n += fmt_addr(tl + n, sizeof(tl) - n, ra);
       sp = next;
    }
    WHBLogPrintf("%s %s", tag, tl);
+   OSMutex *m = t->mutex; // waits for this one: who has it?
+   OSThread *o = m ? m->owner : NULL;
+   n = snprintf(tl, sizeof(tl), "at %08x, lr %08x, state %d, cores %x, woke %u, suspended %d; mutex %p of %p %s", (unsigned)t->context.srr0, (unsigned)t->context.lr, (int)t->state, (unsigned)t->attr, (unsigned)t->wakeCount, (int)t->suspendCounter, m, o, o && o->name ? o->name : "");
+   sp = o ? o->context.gpr[1] : t->context.gpr[1];
+   for (int d = 0; d < 12 && n < (int)sizeof(tl) - 12; d++) {
+      uint32_t next = port_stack_up(sp, o ? o : t);
+      if (!next) break;
+      n += snprintf(tl + n, sizeof(tl) - n, " %08x", (unsigned)*(uint32_t *)(next + 4));
+      sp = next;
+   }
+   WHBLogPrintf("%s   %s", tag, tl);
 }
 
 static void log_line(const char *l) { WHBLogPrintf("  %s", l); }

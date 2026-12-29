@@ -57,3 +57,9 @@ decomp/.ninja_log
 decomp/build.ninja
 decomp/compile_commands.json
 decomp/objdiff.json
+
+# The network library of devkitPro, built once: no game data (see port/lib/README.md)
+!port/lib/curl.o
+# Films of the levels: only in the ZIP of a release
+*.mv
+*.pcm

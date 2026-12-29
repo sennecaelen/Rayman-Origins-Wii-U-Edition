@@ -13,6 +13,8 @@
 #include <stdint.h>
 #include <string.h>
 
+#include "mainmenu.h"
+#include "net.h"
 #include "port.h"
 
 #define NUM_CHAN 4
@@ -76,7 +78,11 @@ static int has_remote(int chan) // the console's channel
    return WPADProbe((WPADChan)chan, &ext) == 0;
 }
 static int remote_present(int chan) { return phys(chan) >= 0 && has_remote(phys(chan)); } // the game's channel
-static int has_controller(int chan) { return chan == sPadChan || remote_present(chan); }
+extern int port_sync; // sync.c: players 1 and 2 are played by the test
+int port_sync_real(void);
+void port_sync_inputs(uint16_t hold, float x, float y, NetInput all[PLAYERS]);
+int port_sync_players(void);
+static int has_controller(int chan) { if (port_sync) return chan >= 0 && chan < port_sync_players(); return chan == sPadChan || remote_present(chan); }
 
 static uint32_t pad_buttons(const VPADStatus *v)
 {
@@ -178,6 +184,33 @@ static uint32_t wii_ext(WPADExtensionType ext)
    return ext == WPAD_EXT_PRO_CONTROLLER ? WPAD_EXT_CLASSIC : (uint32_t)ext;
 }
 
+// For the console's keyboard (gx_miiverse.h), which listens to one GamePad: that as it was read last, with every press since the
+// last time, and what is held on the other controllers as if it were on the GamePad. `first`: what is held already does not count
+static volatile uint32_t sOtherXY[NUM_CHAN];
+static VPADStatus sPadLast;
+static volatile uint32_t sPadPressed, sPadLet, sPadReads;
+void port_pad_status(VPADStatus *out, int first)
+{
+   static const struct { uint32_t mm, vpad; } map[] = {{MM_A, VPAD_BUTTON_A}, {MM_B, VPAD_BUTTON_B}, {MM_UP, VPAD_BUTTON_UP}, {MM_DOWN, VPAD_BUTTON_DOWN}, {MM_LEFT, VPAD_BUTTON_LEFT},
+      {MM_RIGHT, VPAD_BUTTON_RIGHT}, {MM_L, VPAD_BUTTON_L}, {MM_R, VPAD_BUTTON_R}, {MM_MINUS, VPAD_BUTTON_MINUS}, {MM_PLUS, VPAD_BUTTON_PLUS}};
+   static uint32_t seen, before;
+   static int test = -1; // "miipro": player 1's buttons as if from a Pro Controller
+   if (test < 0) test = port_cfg("miipro");
+   if (first) { sPadPressed = sPadLet = 0; seen = sPadReads; }
+   if (sPadReads == seen) sPadLast.trigger = sPadLast.release = 0;
+   else { sPadLast.trigger = sPadPressed; sPadLast.release = sPadLet; sPadPressed = sPadLet = 0; seen = sPadReads; }
+   if (sPadReads) *out = sPadLast; else memset(out, 0, sizeof(*out));
+   uint32_t m = 0, h = 0;
+   for (int c = 0; c < NUM_CHAN; c++) if (c != sPadChan || test) { m |= port_mainmenu_hold[c]; h |= sOtherXY[c]; }
+   for (unsigned i = 0; i < sizeof(map) / sizeof(map[0]); i++) if (m & map[i].mm) h |= map[i].vpad;
+   if (first) before = h;
+   out->hold |= h;
+   out->trigger |= h & ~before;
+   out->release |= before & ~h;
+   if (test && (h & ~before)) WHBLogPrintf("[miiverse] test: the keyboard gets %04X", (unsigned)(h & ~before));
+   before = h;
+}
+
 // Reads the GamePad; returns 1 and fills `out` (Wii KPADStatus layout) when it has a sample.
 static int pad_sample(KPADStatus *out)
 {
@@ -185,11 +218,12 @@ static int pad_sample(KPADStatus *out)
    static int have;
    VPADReadError e = VPAD_READ_SUCCESS;
    VPADStatus nv;
-   if (VPADRead(VPAD_CHAN_0, &nv, 1, &e) == 1 && e == VPAD_READ_SUCCESS) { v = nv; have = 1; if (nv.trigger & VPAD_BUTTON_HOME) port_home_pressed("the GamePad"); }
+   if (VPADRead(VPAD_CHAN_0, &nv, 1, &e) == 1 && e == VPAD_READ_SUCCESS) { v = nv; have = 1; sPadLast = nv; sPadPressed |= nv.trigger; sPadLet |= nv.release; sPadReads++; if (nv.trigger & VPAD_BUTTON_HOME) port_home_pressed("the GamePad"); }
    if (!have) return 0;
    port_pad_raw_hold = v.hold;
    VPADTouchData touch;
    VPADGetTPCalibratedPoint(VPAD_CHAN_0, &touch, &v.tpNormal);
+   if (sPadReads) sPadLast.tpNormal = touch; // the console's keyboard wants places on the screen
    if (!v.tpNormal.touched || !v.tpNormal.validity) port_pad_touch(v.tpNormal.touched != 0, touch.x * 854 / 1280, touch.y * 480 / 720);
    stick_clicks(0, (v.hold & (VPAD_BUTTON_STICK_L | VPAD_BUTTON_STICK_R)) == (VPAD_BUTTON_STICK_L | VPAD_BUTTON_STICK_R));
    float sx = v.leftStick.x, sy = v.leftStick.y;
@@ -241,6 +275,7 @@ static int pad_sample(KPADStatus *out)
 static uint8_t sLed[NUM_CHAN];
 static void connect_cb(WPADChan chan, int32_t reason)
 {
+   if (port_sync) return;
    WHBLogPrintf("[pad] chan %d %s", (int)chan, reason == 0 ? "connected" : "disconnected");
    int c = logical(chan);
    if (chan < NUM_CHAN) sLed[chan] = (uint8_t)(1 << chan);
@@ -287,6 +322,7 @@ static uint32_t any_button(const KPADStatus *s) // but HOME
 
 static int32_t sync_extension(int chan, KPADStatus *buf, int32_t n)
 {
+   if (port_sync) { sMoved[chan] = 0; return n; } // online the game knows a Classic Controller for each player, on all consoles
    static int neutral[NUM_CHAN];
    uint32_t ext = wii_ext((WPADExtensionType)buf[0].extensionType);
    if (ext > WPAD_EXT_MPLUS_CLASSIC || !sExtensionCb[chan]) return n; // still starting up
@@ -309,11 +345,40 @@ static void told(int chan, uint32_t ext) { sTold[chan] = ext <= WPAD_EXT_MPLUS_C
 
 static void extension_cb(WPADChan chan, WPADExtensionType ext)
 {
+   if (port_sync) return;
    WHBLogPrintf("[pad] chan %d extension %d", (int)chan, (int)ext);
    int c = logical(chan);
    if (c < NUM_CHAN && sMoved[c]) return; // sync_extension tells the game
    if (c < NUM_CHAN) told(c, wii_ext(ext));
    if (c < NUM_CHAN && sExtensionCb[c]) game_call(sExtensionCb[c], (uint32_t)c, wii_ext(ext), 0);
+}
+
+// The online menu is done and the game begins, with a controller for each of the two players. It asked for them before
+// that menu, when only the ones of this console were there, so it is told again.
+void port_pads_online(void)
+{
+   for (int c = 0; c < NUM_CHAN; c++) {
+      int was = c == sPadChan || remote_present(c), now = c < port_sync_players();
+      WHBLogPrintf("[pad] online: player %d %s -> %s", c + 1, was ? "there" : "not there", now ? "there" : "not there");
+      sMoved[c] = 0;
+      if (now != was && sConnectCb[c]) game_call(sConnectCb[c], (uint32_t)c, now ? 0 : (uint32_t)-1, 0);
+      if (!now) continue;
+      sTold[c] = WPAD_EXT_CLASSIC;
+      if (sExtensionCb[c]) game_call(sExtensionCb[c], (uint32_t)c, WPAD_EXT_CLASSIC, 0);
+      else WHBLogPrintf("[pad] online: the game does not listen for player %d's controller", c + 1);
+   }
+}
+
+// And back: the game hears which controllers this console really has
+void port_pads_local(void)
+{
+   for (int c = 0; c < NUM_CHAN; c++) {
+      int was = c < port_sync_players(), now = c == sPadChan || remote_present(c);
+      // It was told of a Classic Controller. Told again without need, it shows "You are now using ..." over the menu
+      sTold[c] = was && now ? WPAD_EXT_CLASSIC : -1;
+      sMoved[c] = now;
+      if (now != was && sConnectCb[c]) game_call(sConnectCb[c], (uint32_t)c, now ? 0 : (uint32_t)-1, 0);
+   }
 }
 
 static void info_cb(WPADChan chan, WPADError status)
@@ -435,7 +500,7 @@ int port_player_has(int chan)
 // player joins with a button, as always. The game never takes out its main player, and only the player who opened
 // the pause menu can use it: those two stay on. Not saved: everybody is on when the game starts.
 // ---------------------------------------------------------------------------------------
-static uint8_t *game_manager; // port_players
+uint8_t *game_manager; // port_players
 #define GM_MAIN 0x6C     // number of the main player, or -1
 #define GM_PAUSED 0x70   // number of the player who paused, or -1
 #define GM_PLAYERS 0xBC  // Player **, and how many
@@ -560,6 +625,7 @@ void wii_KPADInitEx(void *uniRingBufs, uint32_t length)
 {
    if (!sInitialized) {
       port_controls_load();
+      port_awards_load();
       sRestore = port_controls[CONTROL_PADPLAYER] > 0; // when that player has a controller to swap with
       KPADInit();
       WPADEnableURCC(TRUE); // without this the console never reports a Wii U Pro Controller
@@ -602,7 +668,80 @@ void *wii_KPADSetSamplingCallback(int32_t chan, void *cb)
    return old;
 }
 
-int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t *err)
+// What the main menu (mainmenu.c) needs of a sample, as the game gets it
+static volatile int sLastKind = 1;
+int port_pad_kind_of(void) { return sLastKind; }
+static uint32_t menu_buttons(const KPADStatus *s)
+{
+   uint32_t h, o = 0; // the Classic Controller's A and B are the other way round by now (swap_ab)
+   float x = 0, y = 0;
+   if (s->extensionType == WPAD_EXT_CLASSIC || s->extensionType == WPAD_EXT_MPLUS_CLASSIC) {
+      h = s->classic.hold; x = s->classic.leftStick.x; y = s->classic.leftStick.y;
+      o = (h & WPAD_CLASSIC_BUTTON_B ? MM_A : 0) | (h & WPAD_CLASSIC_BUTTON_A ? MM_B : 0) | (h & (WPAD_CLASSIC_BUTTON_L | WPAD_CLASSIC_BUTTON_ZL) ? MM_L : 0) | (h & (WPAD_CLASSIC_BUTTON_R | WPAD_CLASSIC_BUTTON_ZR) ? MM_R : 0) |
+          (h & WPAD_CLASSIC_BUTTON_MINUS ? MM_MINUS : 0) | (h & WPAD_CLASSIC_BUTTON_PLUS ? MM_PLUS : 0) |
+          (h & WPAD_CLASSIC_BUTTON_LEFT ? MM_LEFT : 0) | (h & WPAD_CLASSIC_BUTTON_RIGHT ? MM_RIGHT : 0) |
+          (h & WPAD_CLASSIC_BUTTON_UP ? MM_UP : 0) | (h & WPAD_CLASSIC_BUTTON_DOWN ? MM_DOWN : 0);
+   } else {
+      int nunchuk = s->extensionType == WPAD_EXT_NUNCHUK || s->extensionType == WPAD_EXT_MPLUS_NUNCHUK;
+      h = s->hold;
+      if (nunchuk) { x = s->nunchuk.stick.x; y = s->nunchuk.stick.y; }
+      o = (h & (nunchuk ? WPAD_BUTTON_A : WPAD_BUTTON_2) ? MM_A : 0) | (h & (nunchuk ? WPAD_BUTTON_B : WPAD_BUTTON_1) ? MM_B : 0) | (h & WPAD_BUTTON_MINUS ? MM_MINUS : 0) | (h & WPAD_BUTTON_PLUS ? MM_PLUS : 0) |
+          (h & (nunchuk ? WPAD_BUTTON_LEFT : WPAD_BUTTON_UP) ? MM_LEFT : 0) | (h & (nunchuk ? WPAD_BUTTON_RIGHT : WPAD_BUTTON_DOWN) ? MM_RIGHT : 0) |
+          (h & (nunchuk ? WPAD_BUTTON_UP : WPAD_BUTTON_RIGHT) ? MM_UP : 0) | (h & (nunchuk ? WPAD_BUTTON_DOWN : WPAD_BUTTON_LEFT) ? MM_DOWN : 0); // on its side
+      if (o || x * x + y * y > 0.25f) sLastKind = nunchuk ? 4 : 3;
+      return o | (y > 0.5f ? MM_UP : y < -0.5f ? MM_DOWN : 0) | (x > 0.5f ? MM_RIGHT : x < -0.5f ? MM_LEFT : 0);
+   }
+   o |= (y > 0.5f ? MM_UP : y < -0.5f ? MM_DOWN : 0) | (x > 0.5f ? MM_RIGHT : x < -0.5f ? MM_LEFT : 0);
+   if (o) sLastKind = port_pad_kind;
+   return o;
+}
+
+// "Press any button" on the title screen: whoever does becomes player 1, with any controller. The game listens to player 1
+// only, so that controller changes places with player 1's, and its press is given to the game once more: by then the game
+// may have been told of another type of controller, and the button let go.
+int port_pro_pressed;
+static uint8_t sLetGo[NUM_CHAN + 1]; // by the console's channel + 1 (PAD is -1): its buttons were up on this title screen
+static int sStartPress;
+static int title_press(int p, uint32_t pressed)
+{
+   if (!port_title_waits() || port_sync) { memset(sLetGo, 0, sizeof(sLetGo)); return 0; }
+   if (!pressed) { sLetGo[p + 1] = 1; return 0; }
+   if (!sLetGo[p + 1] || sStartPress) return 0;
+   sLetGo[p + 1] = 0;
+   return 1;
+}
+
+static void title_player(int p) // the console's channel, or PAD
+{
+   int c = logical(p);
+   sRestore = 0;
+   if (c != 0) {
+      WHBLogPrintf("[pad] title screen: controller %d (-1 the GamePad) becomes player 1", p);
+      int s[NUM_CHAN];
+      memcpy(s, sSlot, sizeof(s));
+      if (c < NUM_CHAN) s[c] = sSlot[0]; // left out so far: player 1's is now
+      s[0] = p;
+      set_slots(s);
+      sOff[0] = 0;
+      if (c < NUM_CHAN) sOff[c] = 0;
+      sStartPress = PLUS_READS;
+      buzz(0, 250);
+   }
+   port_controls[CONTROL_PADPLAYER] = sPadChan < 0 ? 0 : sPadChan;
+}
+
+static void press_start(KPADStatus *s, int first, int last)
+{
+   uint32_t a = port_controls[CONTROL_BUTTONS] ? WPAD_CLASSIC_BUTTON_B : WPAD_CLASSIC_BUTTON_A;
+   if (s->extensionType == WPAD_EXT_PRO_CONTROLLER) { s->pro.hold |= a; return; }
+   if (s->extensionType == WPAD_EXT_CLASSIC || s->extensionType == WPAD_EXT_MPLUS_CLASSIC) { s->classic.hold |= a; return; }
+   uint32_t b = s->extensionType == WPAD_EXT_NUNCHUK || s->extensionType == WPAD_EXT_MPLUS_NUNCHUK ? WPAD_BUTTON_A : WPAD_BUTTON_2;
+   if (last) { s->hold &= ~b; s->release |= b; return; }
+   s->hold |= b;
+   if (first) s->trigger |= b;
+}
+
+static int32_t local_read(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t *err)
 {
    static KPADStatus buf[32];
    if (length > 32) length = 32;
@@ -611,7 +750,40 @@ int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t 
    int32_t n = phys(chan) >= 0 ? KPADReadEx((KPADChan)phys(chan), buf, length, &e) : 0;
    int kind = port_pad_kind;
    if (chan == sPadChan && pad_sample(&buf[0])) n = 1;
+   static int test = -1; // "propad": a Pro Controller presses A on the title screen
+   if (test < 0) test = port_cfg("propad");
+   if (test && n > 0 && chan != sPadChan && port_title_waits()) {
+      static int reads;
+      if (++reads == 1) WHBLogPrintf("[pad] test: title screen, chan %d has type %d", (int)chan, (int)buf[0].extensionType);
+      if (reads > 105) port_pro_pressed = 1;
+      if (reads > 100 && reads < 107) for (int32_t i = 0; i < n; i++) buf[i].pro.hold |= WPAD_CLASSIC_BUTTON_A;
+   }
    uint32_t pressed = n > 0 ? any_button(&buf[0]) : 0;
+   if (n > 0 && e == KPAD_ERROR_OK && title_press(phys(chan), pressed)) {
+      title_player(phys(chan));
+      if (chan != 0) { // this one has another controller now
+         for (int32_t i = 0; i < n; i++) nothing_pressed(&buf[i], (int)wii_ext((WPADExtensionType)buf[i].extensionType));
+         pressed = 0;
+      }
+   }
+   if (chan == 0 && port_title_waits()) { // and the controller no player has
+      int left = 0;
+      while (left < NUM_CHAN && logical(left) != NUM_CHAN) left++;
+      if (left < NUM_CHAN && has_remote(left)) {
+         static KPADStatus other[4];
+         KPADError oe = KPAD_ERROR_OK;
+         if (KPADReadEx((KPADChan)left, other, 4, &oe) > 0 && oe == KPAD_ERROR_OK && title_press(left, any_button(&other[0]))) {
+            title_player(left);
+            if (err) *err = 0;
+            return 0;
+         }
+      } else if (sPadChan < 0) {
+         KPADStatus g;
+         int k = port_pad_kind;
+         if (pad_sample(&g) && title_press(PAD, any_button(&g))) { title_player(PAD); if (err) *err = 0; return 0; }
+         port_pad_kind = k;
+      }
+   }
    if (n > 0 && e == KPAD_ERROR_OK && chan >= 0 && chan < NUM_CHAN) n = sync_extension(chan, buf, n);
    if (n > 0 && sWait[chan] && !(pressed && e == KPAD_ERROR_OK)) sWait[chan] = 0;
    if (n > 0 && (sWait[chan] || is_off(chan))) {
@@ -624,13 +796,18 @@ int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t 
       pad_sample(&unused);
       port_pad_kind = k;
    }
+   if (n > 0 && chan == 0 && sStartPress && !sMoved[0] && e == KPAD_ERROR_OK) {
+      for (int32_t i = 0; i < n; i++) press_start(&buf[i], sStartPress == PLUS_READS && i == n - 1, sStartPress == 1 && i == 0);
+      sStartPress--;
+   }
    if (n > 0 && sPlus && chan == sPlusChan) {
       for (int32_t i = 0; i < n; i++) press_plus(&buf[i], sPlus == PLUS_READS && i == n - 1, sPlus == 1 && i == 0);
       sPlus--;
    }
    if (err) *err = (int32_t)e;
-   static uint32_t sReads, sEvents;
-   if (sReads++ == 0) WHBLogPrintf("[pad] game reads chan %d: %d samples, err %d", (int)chan, (int)n, (int)e);
+   if (n <= 0 && chan >= 0 && chan < NUM_CHAN && phys(chan) < 0 && chan != sPadChan) port_mainmenu_hold[chan] = sOtherXY[chan] = 0;
+   static uint32_t sReads[NUM_CHAN], sEvents;
+   if (chan >= 0 && chan < NUM_CHAN && sReads[chan]++ == 0) WHBLogPrintf("[pad] game reads chan %d: %d samples, err %d", (int)chan, (int)n, (int)e);
    for (int32_t i = n - 1; i >= 0; i--) { // the newest sample is the first
       KPADStatus *s = &buf[i];
       if (s->extensionType == WPAD_EXT_PRO_CONTROLLER) {
@@ -649,6 +826,8 @@ int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t 
       if (s->extensionType == WPAD_EXT_CLASSIC || s->extensionType == WPAD_EXT_MPLUS_CLASSIC) {
          s->classic.hold &= ~0x0800u; s->classic.trigger &= ~0x0800u; s->classic.release &= ~0x0800u;
          static uint32_t held[NUM_CHAN];
+         sOtherXY[chan] = (s->classic.hold & WPAD_CLASSIC_BUTTON_X ? VPAD_BUTTON_X : 0) | (s->classic.hold & WPAD_CLASSIC_BUTTON_Y ? VPAD_BUTTON_Y : 0);
+         if (chan == 0) s->classic.hold |= port_mainmenu_test();
          uint32_t h = classic_settings(chan, s->classic.hold);
          s->classic.hold = h; s->classic.trigger = h & ~held[chan]; s->classic.release = held[chan] & ~h;
          held[chan] = h;
@@ -659,6 +838,8 @@ int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t 
          s->trigger |= s->nunchuk.trigger & NUNCHUK_BUTTONS;
          s->release |= s->nunchuk.release & NUNCHUK_BUTTONS;
       }
+      if (i == 0) port_mainmenu_hold[chan] = menu_buttons(s);
+      if (port_mainmenu_grabs()) nothing_pressed(s, (int)s->extensionType);
       memcpy(wiiBufs + i * WII_KPAD_STATUS_SIZE, s, WII_KPAD_STATUS_SIZE);
       if (s->trigger || ((s->extensionType == WPAD_EXT_CLASSIC || s->extensionType == WPAD_EXT_MPLUS_CLASSIC) && s->classic.trigger)) sPressed = chan;
       if (s->extensionType == WPAD_EXT_CLASSIC && s->classic.trigger && sEvents < 40) {
@@ -674,6 +855,60 @@ int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t 
       }
    }
    return n;
+}
+
+// While the game waits for another player (net.c): what is held here, MM_*
+uint32_t port_pads_look(void)
+{
+   static uint8_t raw[32 * WII_KPAD_STATUS_SIZE] __attribute__((aligned(8)));
+   uint32_t h = 0;
+   for (int c = 0; c < 2; c++) { int32_t e = 0; local_read(c, raw, 32, &e); h |= port_mainmenu_hold[c]; }
+   static int test = -1; // "houdtest": a short press while waiting for a player, then one that is held
+   if (test < 0) test = port_cfg("houdtest");
+   if (test && (port_net_waited % 1000 < 400 || port_net_waited > 7000) && port_net_waited > 3500) h |= 1;
+   return h;
+}
+
+// Online and in the test, all players' buttons come from sync.c. This console's player can use the GamePad, or the first
+// other controller (a Wii U Pro or Classic Controller).
+int32_t wii_KPADReadEx(int32_t chan, uint8_t *wiiBufs, uint32_t length, int32_t *err)
+{
+   if (!port_sync) return local_read(chan, wiiBufs, length, err);
+   static uint32_t before[PLAYERS];
+   static NetInput both[PLAYERS];
+   if (err) *err = 0;
+   if (chan < 0 || chan >= port_sync_players()) return 0;
+   if (chan == 0) {
+      uint32_t hold = 0;
+      float x = 0, y = 0;
+      for (int c = 0; port_sync_real() && c < 2; c++) {
+         static uint8_t raw[32 * WII_KPAD_STATUS_SIZE] __attribute__((aligned(8)));
+         KPADStatus k;
+         int32_t e = 0;
+         if (local_read(c, raw, 32, &e) <= 0 || e) continue;
+         memcpy(&k, raw, WII_KPAD_STATUS_SIZE);
+         if (k.extensionType != WPAD_EXT_CLASSIC && k.extensionType != WPAD_EXT_MPLUS_CLASSIC) continue;
+         hold |= k.classic.hold;
+         if (stick_used(&k.classic.leftStick)) { x = k.classic.leftStick.x; y = k.classic.leftStick.y; }
+      }
+      x = x > 1 ? 1 : x < -1 ? -1 : x;
+      y = y > 1 ? 1 : y < -1 ? -1 : y;
+      port_sync_inputs((uint16_t)hold, x, y, both);
+   }
+   KPADStatus s;
+   nothing_pressed(&s, WPAD_EXT_CLASSIC);
+   uint32_t h = both[chan].hold;
+   s.classic.hold = h;
+   s.classic.trigger = h & ~before[chan];
+   s.classic.release = before[chan] & ~h;
+   s.classic.leftStick.x = both[chan].x / 100.0f;
+   s.classic.leftStick.y = both[chan].y / 100.0f;
+   before[chan] = h;
+   memcpy(wiiBufs, &s, WII_KPAD_STATUS_SIZE);
+   // The title screen, skipped here, is where the game starts to look at the type of controller
+   uint32_t *wiipad = (uint32_t *)(wiiBufs - 0x320), *adapter = (uint32_t *)((uint8_t *)wiipad - 0xA98 - 0x2608 * chan);
+   if (wiipad[0x314 / 4] == 4) { wiipad[0x318 / 4] = 4; adapter[0xA88 / 4 + chan] = 5; adapter[0xA74 / 4] = 1; }
+   return 1;
 }
 
 void wii_KPADEnableDPD(int32_t chan)
@@ -702,6 +937,7 @@ int32_t wii_WPADProbe(int32_t chan, uint32_t *type)
    int32_t r = phys(chan) >= 0 ? WPADProbe((WPADChan)phys(chan), &ext) : -1;
    uint32_t t = wii_ext(ext);
    if (r == 0) { told(chan, t); sMoved[chan] = 0; }
+   if (port_sync) { int there = chan >= 0 && chan < port_sync_players(); r = there ? 0 : -1; t = there ? WPAD_EXT_CLASSIC : WPAD_EXT_DEV_NOT_FOUND; if (type) *type = t; return r; }
    if (chan == sPadChan) { r = 0; t = pad_nunchuk() ? WPAD_EXT_NUNCHUK : WPAD_EXT_CLASSIC; } // GamePad
    if (type) *type = t;
    return r;
@@ -715,6 +951,7 @@ void *wii_WPADSetExtensionCallback(int32_t chan, void *cb)
    sTold[chan] = -1;
    if (cb) WPADSetExtensionCallback((WPADChan)chan, extension_cb); // stays: extension_cb looks at the game's
    if (cb && phys(chan) >= 0) WPADSetExtensionCallback((WPADChan)phys(chan), extension_cb);
+   if (port_sync) { if (cb && chan >= 0 && chan < port_sync_players()) game_call(cb, (uint32_t)chan, WPAD_EXT_CLASSIC, 0); return old; }
    if (chan == sPadChan && cb) game_call(cb, (uint32_t)chan, pad_nunchuk() ? WPAD_EXT_NUNCHUK : WPAD_EXT_CLASSIC, 0); // GamePad
    return old;
 }

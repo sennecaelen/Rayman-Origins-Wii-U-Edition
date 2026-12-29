@@ -38,6 +38,7 @@
 #include <stddef.h>
 
 #include "gx.h"
+#include "workshop.h"
 #include "port.h"
 
 // EFB resolution. The game shows 640x456 of the Wii's 640x528 EFB, stretched to 16:9, so 720p is 2x
@@ -245,6 +246,13 @@ static const char kBlitVS[] =
    "layout(location = 0) out vec2 vUV;\n"
    "void main() { gl_Position = vec4(aPos.xy, 0.0, 1.0); vUV = aPos.zw; }\n";
 
+// "copydraw": also draws the EFB copies (copy_draw), which need the alpha
+static const char kCopyPS[] =
+   "#version 420 core\n"
+   "layout(location = 0) in vec2 vUV;\n"
+   "layout(location = 0) out vec4 fragColor;\n"
+   "layout(binding = 0) uniform sampler2D uSrc;\n"
+   "void main() { fragColor = texture(uSrc, vUV); }\n";
 static const char kBlitPS[] =
    "#version 420 core\n"
    "layout(location = 0) in vec2 vUV;\n"
@@ -498,11 +506,14 @@ static int sHaveProbe;
 static WHBGfxShaderGroup sPlain;
 static int sHavePlain;
 #include "gx_pad_shader.h"
+static int sHaveShow;
+static int show_compile(void);
 static int compile_shaders(void)
 {
-   int ok = compile(&sTev, kTevVS, kTevPS, "TEV") && compile(&sBlit, kBlitVS, kBlitPS, "blit");
+   int ok = compile(&sTev, kTevVS, kTevPS, "TEV") && compile(&sBlit, kBlitVS, port_cfg("copydraw") ? kCopyPS : kBlitPS, "blit");
    if (ok) sHavePlain = compile(&sPlain, kPlainVS, kPlainPS, "self-test");
    if (ok) sHavePad = compile(&sPad, kPadVS, kPadPS, "GamePad");
+   if (ok) sHaveShow = show_compile();
    if (ok) sHaveProbe = compile(&sProbe, kProbeVS, kProbePS, "probe");
    return ok;
 }
@@ -777,6 +788,7 @@ static int sLinearTex = -1;
 // test 4) the GPU stopped finishing frames on the console: 3 fps and a white screen.
 static int sBc1 = -1;
 
+static uint32_t sTexMost = MAX_TEX; // "texvol" in port.cfg: few, so that a test has them full at once
 static void evict_one(void)
 {
    uint32_t best = 0xFFFFFFFF, bi = 0;
@@ -787,6 +799,15 @@ static void evict_one(void)
    sTexBytes -= sTex[bi].bytes;
    sTex[bi] = sTex[--sNumTex];
    sTexStats[1]++;
+}
+
+static void tex_room(void) // for one more: those not drawn with for the longest time go
+{
+   while ((sNumTex >= sTexMost || sTexBytes > TEX_BUDGET) && sNumTex) {
+      uint32_t before = sNumTex;
+      evict_one();
+      if (sNumTex == before) break;
+   }
 }
 
 static TexEntry *find_tex(uint32_t image)
@@ -871,15 +892,27 @@ static int sLogo, sLogoDraw, sHdFrom, sHdTo; // gx_banner.h
 // own.hd has two pictures for the Classic Controller's: the Pro Controller, found as any other, and the GamePad.
 #define ICON_GAMEPAD_ID 0x57495550u // its "hash" (hd/own/pack.py)
 #define ICON_CLASSIC_ID 0xF865EA29u // icon_classic's colour half
-static int sIconPro = -1, sIconPad = -1; // numbers in sHdFile
+#define ICON_BUTTONS_ID 0xB9A7DF08u // wii_pad_buttons' colour half
+static int sIconPro = -1, sIconPad = -1, sIconButtons = -1; // numbers in sHdFile
 static void icons_init(void)
 {
    for (uint32_t i = 0; i < sHdCount; i++) {
       if (!sHdFile[i].own) continue;
       if (sHdFile[i].hash[0] == ICON_CLASSIC_ID) sIconPro = (int)i;
       if (sHdFile[i].hash[0] == ICON_GAMEPAD_ID) sIconPad = (int)i;
+      if (sHdFile[i].hash[0] == ICON_BUTTONS_ID) sIconButtons = (int)i;
    }
-   WHBLogPrintf("[hd] controller pictures: Pro Controller %d, GamePad %d", sIconPro, sIconPad);
+   WHBLogPrintf("[hd] controller pictures: Pro Controller %d, GamePad %d, buttons %d", sIconPro, sIconPad, sIconButtons);
+}
+
+// The message about the controls comes at the first button: read only then, its picture was the Wii's Classic Controller for a
+// moment, and its button the Wii's small b. So the pictures of the GamePad, the Pro Controller and the buttons are always there.
+static void icons_keep(void)
+{
+   if (sHdSkip) return;
+   if (sIconPad >= 0) hd_use((uint32_t)sIconPad * 2 + 1, sFrame);
+   if (sIconPro >= 0) hd_use((uint32_t)sIconPro * 2 + 1, sFrame);
+   if (sIconButtons >= 0) hd_use((uint32_t)sIconButtons * 2 + 1, sFrame);
 }
 
 static GX2Texture *entry_tex(TexEntry *e)
@@ -895,7 +928,14 @@ static GX2Texture *entry_tex(TexEntry *e)
          if (b) return b;
       }
    }
-   GX2Texture *t = e->hd && (sHdOn || sHdFile[(e->hd - 1) / 2].own) && !sHdSkip ? hd_use(e->hd, sFrame) : NULL;
+   if (e->hd && (int)((e->hd - 1) / 2) == sBoardOwn && !sHdSkip) {
+      int board = board_now();
+      GX2Texture *b = board >= 0 ? hd_use((uint32_t)board * 2 + 1 + ((e->hd - 1) & 1), sFrame) : NULL;
+      static int told = -1;
+      if (told != board) { told = board; WHBLogPrintf("[board] drawn: %d, %s", board, b ? "there" : "not there yet"); }
+      if (b) return b;
+   }
+   GX2Texture *t = e->hd && (sHdOn || (sHdFile[(e->hd - 1) / 2].own && sHdFile[(e->hd - 1) / 2].own != 4)) && !sHdSkip ? hd_use(e->hd, sFrame) : NULL;
    return t ? t : &e->tex;
 }
 
@@ -951,11 +991,7 @@ static GX2Texture *get_texture(const GxTexKey *k)
       }
    }
    if (gx_is_render_key(k)) return &sWhite; // copy target not written yet
-   while ((sNumTex >= MAX_TEX || sTexBytes > TEX_BUDGET) && sNumTex) {
-      uint32_t before = sNumTex;
-      evict_one();
-      if (sNumTex == before) break;
-   }
+   tex_room();
    if (sNumTex >= MAX_TEX) return &sWhite;
    TexEntry *e = &sTex[sNumTex];
    memset(e, 0, sizeof(*e));
@@ -993,9 +1029,10 @@ static GX2Texture *get_texture(const GxTexKey *k)
    DCFlushRange(dec->surface.image, dec->surface.imageSize);
    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, dec->surface.image, dec->surface.imageSize);
    if (tiled) {
+      DCFlushRange(e->tex.surface.image, e->tex.surface.imageSize); // see hd_frame
       GX2CopySurface(&stage.surface, 0, 0, &e->tex.surface, 0, 0);
       sSurfaceCopied = 1;
-      GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, e->tex.surface.image, e->tex.surface.imageSize);
+      GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER | GX2_INVALIDATE_MODE_TEXTURE, e->tex.surface.image, e->tex.surface.imageSize);
       gpu_free_later(stage.surface.image);
    }
    e->key = *k;
@@ -1583,10 +1620,22 @@ static GX2Texture *render_texture(uint32_t dest, uint32_t w, uint32_t h, uint32_
       return &e->tex;
    }
    if (e) { gpu_free_later(e->tex.surface.image); sTexBytes -= e->bytes; *e = sTex[--sNumTex]; }
-   if (sNumTex >= MAX_TEX) return NULL;
+   // Once the cache was full (half an hour of playing) a copy had no place any more: the mask of the thorns in the Land of the
+   // Livid Dead was never there, and they stood on a plain rectangle.
+   static int old = -1;
+   if (old < 0) old = port_cfg("texvoloud");
+   if (!old) tex_room();
+   if (sNumTex >= (old ? sTexMost : MAX_TEX)) return NULL;
    e = &sTex[sNumTex];
    memset(e, 0, sizeof(*e));
    if (!make_texture(&e->tex, w, h, GX2_TILE_MODE_DEFAULT, GX2_SURFACE_USE_TEXTURE | GX2_SURFACE_USE_COLOR_BUFFER)) return NULL;
+   if (port_cfg("rtfill")) { // to see whether an emulator shows the memory instead of the copy
+      uint32_t *m = e->tex.surface.image;
+      for (uint32_t i = 0; i < e->tex.surface.imageSize / 4; i++) m[i] = w > 700 ? 0xFF0000FFu : sTexStats[2] % 2 ? 0x00FF00FFu : 0x0000FFFFu;
+      DCFlushRange(m, e->tex.surface.imageSize);
+      GX2Invalidate(GX2_INVALIDATE_MODE_CPU_TEXTURE, m, e->tex.surface.imageSize);
+   }
+   WHBLogPrintf("[copy] texture %ux%u for %08X at %p, %u bytes, tile mode %d", (unsigned)w, (unsigned)h, (unsigned)dest, e->tex.surface.image, (unsigned)e->tex.surface.imageSize, (int)e->tex.surface.tileMode);
    e->tex.compMap = channels;
    GX2InitTextureRegs(&e->tex);
    e->key.image = dest;
@@ -1618,6 +1667,46 @@ static int state_uses_rt(const GxState *st)
    return 0;
 }
 
+// "copydraw" in port.cfg: draws the copy instead of GX2CopySurfaceEx, for recordings in Cemu, where that one's result
+// does not always reach the texture (all of ju_chest_b, now and then the water)
+static void copy_draw(GX2Texture *dst, const GX2Rect *r)
+{
+   static float *verts;
+   static uint32_t n;
+   if (!verts && !(verts = alloc_gpu(64 * 24 * sizeof(float), 256))) return;
+   float *v = verts + 24 * (n++ & 63), w = (float)dst->surface.width, h = (float)dst->surface.height;
+   float u0 = (float)r->left / EFB_W, v0 = (float)r->top / EFB_H, u1 = (float)r->right / EFB_W, v1 = (float)r->bottom / EFB_H;
+   const float q[24] = {-1, 1, u0, v0, 1, 1, u1, v0, 1, -1, u1, v1, -1, 1, u0, v0, 1, -1, u1, v1, -1, -1, u0, v1};
+   memcpy(v, q, sizeof(q));
+   DCFlushRange(v, sizeof(q));
+   GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, v, sizeof(q));
+   GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER | GX2_INVALIDATE_MODE_TEXTURE, sEfb.surface.image, sEfb.surface.imageSize);
+   GX2ColorBuffer to;
+   memset(&to, 0, sizeof(to));
+   to.surface = dst->surface;
+   to.viewNumSlices = 1;
+   GX2InitColorBufferRegs(&to);
+   GX2SetContextState(sCtx);
+   GX2SetColorBuffer(&to, GX2_RENDER_TARGET_0);
+   GX2SetViewport(0, 0, w, h, 0, 1);
+   GX2SetScissor(0, 0, dst->surface.width, dst->surface.height);
+   GX2SetShaderMode(sBlockMode ? GX2_SHADER_MODE_UNIFORM_BLOCK : GX2_SHADER_MODE_UNIFORM_REGISTER);
+   GX2SetFetchShader(&sBlit.fetchShader);
+   GX2SetVertexShader(sBlit.vertexShader);
+   GX2SetPixelShader(sBlit.pixelShader);
+   GX2Sampler smp;
+   GX2InitSampler(&smp, GX2_TEX_CLAMP_MODE_CLAMP, GX2_TEX_XY_FILTER_MODE_POINT);
+   GX2SetPixelTexture(&sEfbTex, uBlitSrc);
+   GX2SetPixelSampler(&smp, uBlitSrc);
+   GX2SetColorControl(GX2_LOGIC_OP_COPY, 0, FALSE, TRUE);
+   GX2SetTargetChannelMasks(GX2_CHANNEL_MASK_RGBA, 0, 0, 0, 0, 0, 0, 0);
+   GX2SetDepthOnlyControl(FALSE, FALSE, GX2_COMPARE_FUNC_ALWAYS);
+   GX2SetCullOnlyControl(GX2_FRONT_FACE_CCW, FALSE, FALSE);
+   GX2SetAttribBuffer(0, sizeof(q), 16, v);
+   GX2DrawEx(GX2_PRIMITIVE_MODE_TRIANGLES, 6, 0, 1);
+   GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, dst->surface.image, dst->surface.imageSize);
+}
+
 static void copy_tex(const GxCmd *c)
 {
    uint32_t l = c->a[0] >> 16, t = c->a[0] & 0xFFFF, w = c->a[1] >> 16, h = c->a[1] & 0xFFFF;
@@ -1643,7 +1732,10 @@ static void copy_tex(const GxCmd *c)
       GX2Invalidate(GX2_INVALIDATE_MODE_COLOR_BUFFER, sEfb.surface.image, sEfb.surface.imageSize);
       GX2Rect r = {(int32_t)SCX(l), (int32_t)SCY(t), (int32_t)SCX(l + w), (int32_t)SCY(t + h)};
       GX2Point pt = {0, 0};
-      STEP("copy EFB to texture", GX2CopySurfaceEx(&sEfb.surface, 0, 0, &dst->surface, 0, 0, 1, &r, &pt));
+      static int drawn = -1;
+      if (drawn < 0) drawn = port_cfg("copydraw");
+      if (drawn) copy_draw(dst, &r);
+      else STEP("copy EFB to texture", GX2CopySurfaceEx(&sEfb.surface, 0, 0, &dst->surface, 0, 0, 1, &r, &pt));
       GX2Invalidate(GX2_INVALIDATE_MODE_TEXTURE, dst->surface.image, dst->surface.imageSize);
    }
    if (c->a[4]) clear_efb(c->a[5], c->a[6]);
@@ -2014,10 +2106,18 @@ static void res_choose(void)
 }
 
 #include "gx_banner.h"
+#include "gx_show.h"
 #include "gx_pad.h"
+#include "net.h"
+#include "gx_lobby.h"
+#include "gx_miiverse.h"
+#include "gx_menu.h"
+#include "gx_online.h"
 
+#include "gx_zoom.h"
 static void play_game(GxPacket *pk)
 {
+   sZoomNow = zoom_frame();
    static int cleared = 1; // the frame before left an empty EFB: nothing in it still has the width of then
    if (cleared) res_choose();
    cleared = pk->clearAfter;
@@ -2034,6 +2134,9 @@ static void play_game(GxPacket *pk)
    STEP("bind EFB", bind_efb());
    GX2SetAttribBuffer(0, pk->numVerts * sizeof(GxVertex), sizeof(GxVertex), pk->verts);
    uint32_t cur = 0xFFFFFFFF, draws = 0;
+   static int sSeq = -1; // "gxseq": in what order two frames copy the picture and draw with it
+   if (sSeq < 0) sSeq = port_cfg("gxseq") ? 0 : -2;
+   if (sSeq >= 0) sSeq = sFrame % 200 < 2 ? 1 : 0;
    for (uint32_t i = 0; i < pk->numCmds; i++) {
       const GxCmd *c = &pk->cmds[i];
       switch (c->type) {
@@ -2049,12 +2152,20 @@ static void play_game(GxPacket *pk)
             }
          }
          dump_draw(pk, c);
+         if (sSeq > 0 && state_uses_rt(&pk->states[c->state])) {
+            const GxState *st = &pk->states[c->state];
+            const GxVertex *q = &pk->verts[c->first];
+            WHBLogPrintf("[seq] %u draw %u: %u verts from a copy, tex %08X %08X %08X %08X, %ux%u, stages %d, blend %d/%d/%d, vp %d %d %d %d, colour %d alpha %d, vert 0 at %d,%d", (unsigned)sFrame, (unsigned)draws, (unsigned)c->count,
+                         (unsigned)st->tex[0].image, (unsigned)st->tex[1].image, (unsigned)st->tex[2].image, (unsigned)st->tex[3].image, st->tex[0].width, st->tex[0].height, (int)st->misc[0][0], st->blendType, st->blendSrc, st->blendDst,
+                         (int)st->viewport[0], (int)st->viewport[1], (int)st->viewport[2], (int)st->viewport[3], st->colorUpdate, st->alphaUpdate, (int)q->pos[0], (int)q->pos[1]);
+         }
          video_draw(pk, c);
          if (c->first + c->count > pk->numVerts) break;
          gx_render_step = "draw";
          if (sProfState == 1 && sCfgNoDraw) sProfState = 0;
          if (!sCfgNoDraw) STEP("draw", GX2DrawEx((GX2PrimitiveMode)c->a[0], c->count, c->first, 1));
          if (sProfState == 1) prof_draw(pk, c);
+         if (sZoomNow) zoom_draw(pk, c);
          draws++;
          if (sLogoDraw && !sCfgNoDraw && banner_draw(pk, c)) {
             GX2SetAttribBuffer(0, pk->numVerts * sizeof(GxVertex), sizeof(GxVertex), pk->verts);
@@ -2062,6 +2173,7 @@ static void play_game(GxPacket *pk)
          }
          break;
       case GXCMD_COPYTEX:
+         if (sSeq > 0) WHBLogPrintf("[seq] %u after %u draws: copy %u,%u %ux%u to %08X clear %u", (unsigned)sFrame, (unsigned)draws, (unsigned)(c->a[0] >> 16), (unsigned)(c->a[0] & 0xFFFF), (unsigned)(c->a[1] >> 16), (unsigned)(c->a[1] & 0xFFFF), (unsigned)c->a[2], (unsigned)c->a[4]);
          copy_tex(c);
          bind_efb();
          GX2SetAttribBuffer(0, pk->numVerts * sizeof(GxVertex), sizeof(GxVertex), pk->verts);
@@ -2079,13 +2191,16 @@ static void play_game(GxPacket *pk)
 // Scales the EFB rectangle copied by GXCopyDisp onto the TV colour buffer.
 static int sPadGame = -1; // GamePad shows the game (1) or the log (0)
 
+extern volatile int port_recording; // sync.c
 static void present_tv(const GxPacket *pk)
 {
    float u0 = (float)(pk->dispSrc[0] * sEfbX) / EFB_W, v0 = (float)(pk->dispSrc[1] * sEfbY) / EFB_H;
    float u1 = (float)((pk->dispSrc[0] + pk->dispSrc[2]) * sEfbX) / EFB_W;
    float v1 = (float)((pk->dispSrc[1] + pk->dispSrc[3]) * sEfbY) / EFB_H;
    if (sResStep) u1 -= 0.5f / EFB_W; // what's to the right of a narrower picture isn't part of it
-   const float q[6][4] = {{-1, 1, u0, v0}, {1, 1, u1, v0}, {1, -1, u1, v1}, {-1, 1, u0, v0}, {1, -1, u1, v1}, {-1, -1, u0, v1}};
+   float r = 1, b = -1;
+   if (port_recording) { r = b = 0; WHBGfxClearColor(0, 0, 0, 1); } // in a corner, 640x360: Cemu takes long to write a full picture
+   const float q[6][4] = {{-1, 1, u0, v0}, {r, 1, u1, v0}, {r, b, u1, v1}, {-1, 1, u0, v0}, {r, b, u1, v1}, {-1, b, u0, v1}};
    memcpy(sBlitVerts, q, sizeof(q));
    DCFlushRange(sBlitVerts, sizeof(q));
    GX2Invalidate(GX2_INVALIDATE_MODE_CPU_ATTRIBUTE_BUFFER, sBlitVerts, sizeof(q));
@@ -2197,6 +2312,7 @@ static int render_main(int argc, const char **argv)
    sCfgNoEfb = port_cfg("noefb");
    sCfgNoClear = port_cfg("noclear");
    sCfgNoCopy = port_cfg("nocopy");
+   if (port_cfg("texvol")) sTexMost = 90;
    sCfgNoDraw = port_cfg("nodraw");
    sCfgNoAfterFx = port_cfg("noafterfx");
    WHBLogPrintf("[gfx] switches: noefb %d noclear %d nocopy %d nodraw %d noafterfx %d", sCfgNoEfb, sCfgNoClear, sCfgNoCopy,
@@ -2243,27 +2359,34 @@ static int render_main(int argc, const char **argv)
       }
       port_render_parked = 0;
       glsl_gate();
-      if (sShaderDone && sCompiled && !sHaveShaders && !sCfgNoEfb) { sHaveShaders = finish_shaders(); if (sHaveShaders) { selftest_init(); spec_start(); hd_init(); banner_init(); icons_init(); pad_init(); } }
+      if (sShaderDone && sCompiled && !sHaveShaders && !sCfgNoEfb) { sHaveShaders = finish_shaders(); if (sHaveShaders) { selftest_init(); spec_start(); hd_init(); show_init(); banner_init(); icons_init(); pad_init(); menu_init(); } }
       static GxPacket idle = {.black = 1};
       static OSTime tw0; // from the first look for a packet: the tries that find none count as waiting too
       if (!tw0) tw0 = OSGetSystemTime();
+      if (!port_lobby.screen && port_lobby.shown) lobby_close();
       GxPacket *pk = gx_acquire_packet();
       static OSTime lastShown;
       static int sGamePictures;
+      static uint16_t sPicture[4]; // the part of the EFB that the game shows
       if (!pk) {
          // No frame from the game: keep the screens (log) alive every 100 ms anyway.
-         if (sShaderDone && OSGetSystemTime() - lastShown < OSMillisecondsToTicks(100)) {
+         int lobby = 0, held = (port_net_waiting || port_recording) && sHaveShaders && sGamePictures; // waiting for the other player: the last picture, with a notice
+         if (held) lobby = 1;
+         if (!lobby && sShaderDone && OSGetSystemTime() - lastShown < OSMillisecondsToTicks(100)) {
             OSSleepTicks(OSMillisecondsToTicks(2));
             continue;
          }
          // Not once the game shows pictures: the last one stays on screen until the next. (Every wait of over
          // 100 ms was a black flash: the Ubisoft logo in HD.)
-         if (sHaveShaders && sGamePictures && !port_cfg("debug")) {
+         if (!lobby && sHaveShaders && sGamePictures && !port_cfg("debug")) {
             OSSleepTicks(OSMillisecondsToTicks(1));
             continue;
          }
-         OSSleepTicks(OSMillisecondsToTicks(30));
+         if (!lobby) OSSleepTicks(OSMillisecondsToTicks(30));
+         memcpy(idle.dispSrc, sPicture, sizeof(sPicture));
+         idle.black = !held;
          pk = &idle;
+         if (port_recording) port_recording++; // sync.c: every picture of the game is on the screen
       }
       if (pk != &idle) sGamePictures = 1;
       lastShown = OSGetSystemTime();
@@ -2272,13 +2395,13 @@ static int render_main(int argc, const char **argv)
       sFrame++;
 
       OSTime tp0 = OSGetSystemTime();
-      static uint16_t shown[4];
-      if (memcmp(shown, pk->dispSrc, sizeof(shown)) && pk != &idle) {
-         memcpy(shown, pk->dispSrc, sizeof(shown));
-         WHBLogPrintf("[gfx] the game shows %u,%u %ux%u of its EFB: %dx%d here", shown[0], shown[1], shown[2], shown[3], SCX(shown[2]), SCY(shown[3]));
+      if (memcmp(sPicture, pk->dispSrc, sizeof(sPicture)) && pk != &idle) {
+         memcpy(sPicture, pk->dispSrc, sizeof(sPicture));
+         WHBLogPrintf("[gfx] the game shows %u,%u %ux%u of its EFB: %dx%d here", sPicture[0], sPicture[1], sPicture[2], sPicture[3], SCX(sPicture[2]), SCY(sPicture[3]));
       }
       extern void port_ax_report(void);
       port_ax_report();
+      if (sHaveShaders) icons_keep();
       if (sHaveShaders && hd_frame(sFrame)) bind_efb(); // the copies changed the drawing state
       gpu_clock_start();
       {
@@ -2290,6 +2413,14 @@ static int render_main(int argc, const char **argv)
             WHBLogPrintf("[hd] HD textures %s", sHdOn ? "ON" : "OFF");
          }
          seen = now;
+      }
+      static int sClearLater; // online: the EFB keeps the last picture until the next frame, for when the game has to wait
+      static uint32_t sLater[2];
+      if (sClearLater && pk != &idle) {
+         sClearLater = 0;
+         GX2SetContextState(sCtx);
+         clear_efb(sLater[0], sLater[1]);
+         bind_efb();
       }
       if (sHaveShaders) play(pk); // the EFB clear of GXCopyDisp happens after the frame is shown (below)
       sTimePlay += OSGetSystemTime() - tp0;
@@ -2327,6 +2458,7 @@ static int render_main(int argc, const char **argv)
       }
 
       gpu_clock_mark(1);
+      if (sHaveShaders) STEP("keyboard", keys_frame());
       gx_render_step = "present";
       // WHBGfxBeginRender waits until every swap has flipped, which runs the CPU and GPU one
       // after the other (30 fps once both together take more than one TV frame). One flip may
@@ -2335,12 +2467,17 @@ static int render_main(int argc, const char **argv)
       if (whbWait < 0) whbWait = port_cfg("whbwait");
       if (whbWait) WHBGfxBeginRender();
       WHBGfxBeginRenderTV();
+      sPadOnTv = port_lobby.screen || port_mainmenu.screen; // not while playing: it is a large one to read
       uint32_t cc = pk->clearColor;
       if (pk->black) WHBGfxClearColor(0, 0, 0, 1);
-      else if (sHaveShaders) STEP("present EFB to TV", present_tv(pk));
+      else if (sHaveShaders) { STEP("present EFB to TV", present_tv(pk)); notice_draw(); menu_draw(0); online_game_draw(); skip_draw(); }
       else WHBGfxClearColor((cc >> 24) / 255.0f, ((cc >> 16) & 255) / 255.0f, ((cc >> 8) & 255) / 255.0f, 1.0f);
+      if (port_lobby.screen && sHaveShaders) online_draw();
       if (sDebug) port_blit(&strip, &tv->surface, 0, (int)tv->surface.height - (int)strip.height);
+      if (sHaveShaders) keys_draw(0);
       WHBGfxFinishRenderTV();
+      if (sHaveShaders) shot_take(pk);
+      sPadOnTv = 0;
       gpu_clock_mark(2);
       // GamePad: the game (default) or the log; with "debug", both sticks clicked in switches this too.
       static uint32_t padPrev;
@@ -2350,8 +2487,10 @@ static int render_main(int argc, const char **argv)
       padPrev = ph;
       WHBGfxBeginRenderDRC();
       WHBGfxClearColor(0, 0, 0, 1);
-      if (padLog) port_blit(&pad, &drc->surface, 0, 0);
-      else if (sHaveShaders && !pad_draw(0)) { if (!pk->black) present_tv(pk); pad_draw(1); }
+      if (port_lobby.screen && sHaveShaders) online_draw();
+      else if (padLog) port_blit(&pad, &drc->surface, 0, 0);
+      else if (sHaveShaders && (port_mainmenu.screen || !pad_draw(0))) { if (!pk->black && !port_recording) { present_tv(pk); notice_draw(); menu_draw(1); online_game_draw(); skip_draw(); } pad_draw(1); }
+      if (sHaveShaders) keys_draw(1);
       WHBGfxFinishRenderDRC();
       gx_render_step = "finish";
       OSTime tf0 = OSGetSystemTime();
@@ -2403,7 +2542,13 @@ static int render_main(int argc, const char **argv)
       sShown++;
       gx_render_step = "idle";
 
-      if (sHaveShaders && pk->clearAfter) {
+      static int record = -1;
+      if (record < 0) record = port_cfg("syncrecord");
+      if (sHaveShaders && pk->clearAfter && (port_net || record)) {
+         sClearLater = 1;
+         sLater[0] = pk->clearColor;
+         sLater[1] = pk->clearZ;
+      } else if (sHaveShaders && pk->clearAfter) {
          GX2SetContextState(sCtx);
          clear_efb(pk->clearColor, pk->clearZ);
       }

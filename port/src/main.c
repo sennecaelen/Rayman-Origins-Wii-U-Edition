@@ -3,6 +3,7 @@
 // Runs the original Wii game code on top of the replacement layer and reports how far it
 // gets: live log on the TV/GamePad (and UDP port 4405), and an OSFatal screen with the
 // crash location if game code faults.
+#include <coreinit/title.h>
 #include <coreinit/core.h>
 #include <coreinit/debug.h>
 #include <coreinit/exception.h>
@@ -26,9 +27,11 @@
 #include <unistd.h>
 #include <fcntl.h>
 
+#include "workshop.h"
 #include "port.h"
+#include "build_number.h" // made by edition/steps.py
 
-#define PORT_VERSION "Wii U Edition v1.1.4"
+#define PORT_VERSION "Wii U Edition v2.0"
 #define GAME_STACK_SIZE (4u << 20)
 
 // Read by the patched game code in place of the Wii's 0x800000F8.
@@ -44,10 +47,12 @@ static const char *exception_name(OSExceptionType type)
    case OS_EXCEPTION_TYPE_DSI: return "DSI (bad data access)";
    case OS_EXCEPTION_TYPE_ISI: return "ISI (bad code address)";
    case OS_EXCEPTION_TYPE_PROGRAM: return "PROGRAM (illegal instruction)";
+   case OS_EXCEPTION_TYPE_ALIGNMENT: return "ALIGNMENT (float at an odd address)";
    default: return "exception";
    }
 }
 
+uint32_t port_stack_up(uint32_t sp, const OSThread *t); // wii_vi.c
 static BOOL crash(OSExceptionType type, OSContext *ctx)
 {
    // Only the first crash reports (several cores may fault at once, or the report itself).
@@ -71,9 +76,7 @@ static BOOL crash(OSExceptionType type, OSContext *ctx)
    n += snprintf(msg + n, sizeof(msg) - n, "stack:");
    uint32_t sp = ctx->gpr[1];
    for (int depth = 0; depth < 6 && n < (int)sizeof(msg); depth++) {
-      if (sp < 0x10000000 || sp >= 0x50000000 || (sp & 3)) break;
-      sp = *(uint32_t *)sp;
-      if (sp < 0x10000000 || sp >= 0x50000000 || (sp & 3)) break;
+      if (!(sp = port_stack_up(sp, NULL))) break;
       uint32_t ra = *(uint32_t *)(sp + 4);
       if (ra >= gameStart && ra < gameEnd) {
          n += snprintf(msg + n, sizeof(msg) - n, " g+%X", (unsigned)(ra - gameStart));
@@ -97,6 +100,7 @@ static BOOL crash(OSExceptionType type, OSContext *ctx)
 
 static BOOL crash_dsi(OSContext *c) { return crash(OS_EXCEPTION_TYPE_DSI, c); }
 static BOOL crash_isi(OSContext *c) { return crash(OS_EXCEPTION_TYPE_ISI, c); }
+static BOOL crash_align(OSContext *c) { return crash(OS_EXCEPTION_TYPE_ALIGNMENT, c); }
 static BOOL crash_program(OSContext *c) { return crash(OS_EXCEPTION_TYPE_PROGRAM, c); }
 
 int port_stage(void) { return sStage; }
@@ -141,9 +145,38 @@ static void detect_installed(void)
       SAVEInit();
       SAVEInitSaveDir(0xFF); // common save directory: /vol/save/common
    }
+   if (!port_installed && (OSGetTitleID() >> 32) == 0x00050000 && (uint32_t)OSGetTitleID() == 0x10525543)
+      WHBLogPrintf("[boot] WARNING: this is the installed title, but its game data is not visible (update without references?)");
    WHBLogPrintf("[boot] %s: game data in %s, saves in %s", port_installed ? "installed title" : "started from the SD card",
                 port_data_root(), port_save_root());
    port_nand_start();
+}
+
+// Without the game's own files it would crash a little later, with a screen that tells nobody anything
+static void check_files(void)
+{
+   static const char *const need[] = {"files/bootsequence_WII.ipk", "files/secure_fat.gf", "files/menus_WII.ipk", "files/worldmap_WII.ipk"};
+   static char text[1200];
+   if (port_installed) return;
+   struct stat st;
+   char path[128];
+   int n = 0, missing = 0;
+   n += snprintf(text + n, sizeof(text) - n, "Rayman Origins: the game's files are not complete.\n\nNot found on the SD card, or empty:\n");
+   for (unsigned i = 0; i < sizeof(need) / sizeof(need[0]); i++) {
+      snprintf(path, sizeof(path), "%s/%s", port_data_root(), need[i]);
+      if (stat(path, &st) == 0 && st.st_size > 0) continue;
+      missing++;
+      n += snprintf(text + n, sizeof(text) - n, "  sd:/rayman/%s\n", need[i]);
+   }
+   if (!missing) return;
+   static const char *const wrong[] = {"klein/rayman", "volledig/rayman", "sd/rayman", "wiiu/rayman", "wiiu/apps/rayman", "rayman/rayman"};
+   for (unsigned i = 0; i < sizeof(wrong) / sizeof(wrong[0]); i++) {
+      snprintf(path, sizeof(path), "fs:/vol/external01/%s", wrong[i]);
+      if (stat(path, &st) == 0) n += snprintf(text + n, sizeof(text) - n, "\nThere is a folder sd:/%s: move it to sd:/rayman.\n", wrong[i]);
+   }
+   n += snprintf(text + n, sizeof(text) - n, "\nCopy the files of your own Rayman Origins disc (Wii) to\nsd:/rayman/files and start again.\n\nHold the POWER button to turn the console off.");
+   WHBLogPrintf("[boot] %s", text);
+   OSFatal(text);
 }
 
 // sd:/rayman/port.cfg: words that switch features off for testing (e.g. "noefb nocopy").
@@ -293,6 +326,8 @@ static uint32_t home_release(void *arg)
    // else needs, which froze the console. It keeps running in the background and stops by
    // itself at its next frame (VIWaitForRetrace); only the GPU and the sound have to be idle.
    for (int i = 0; i < 200 && !port_render_parked; i++) OSSleepTicks(OSMillisecondsToTicks(5));
+   int port_shop_hush(void), hushed = port_shop_hush();
+   port_home_log("the Workshop lies still after %d ms", hushed);
    extern volatile const char *gx_render_step;
    extern volatile uint32_t port_park_swaps, port_park_flips, port_park_ms;
    port_home_log("paused (renderer %s, step %s), pictures queued %u shown %u after %u ms, own GamePad screen %d", port_render_parked ? "parked" : "NOT parked", (const char *)gx_render_step,
@@ -351,6 +386,10 @@ static void close_game(void)
    }
    port_nand_store(); // the last save, when the game is closed right after it
    exit_log("2 threads stopped");
+   // The memory of the network stays with the system: asking it back before the end (socket_lib_finish) left the real console hanging on the way
+   // to the Wii U Menu, and without that it closed well (28 December).
+   int port_net_memory_back(void);
+   if (port_cfg("netback")) exit_log(port_net_memory_back() ? "2b network memory back" : "2b the network keeps our memory");
    WHBProcShutdown();
    exit_log("3 to the system");
    close(sExitFd);
@@ -366,6 +405,7 @@ int main(int argc, char **argv)
    port_screen_init(); // TV: status page, GamePad: log
    port_log_udp_start(); // UDP from one sender thread only
    WHBLogPrintf("== Rayman Origins Wii U port - %s ==", PORT_VERSION);
+   WHBLogPrintf("[boot] build %u", BUILD_NUMBER);
 
    wii_OSBusClock = OSGetSystemInfo()->busClockSpeed;
    WHBLogPrintf("[boot] bus clock %u Hz", (unsigned)wii_OSBusClock);
@@ -375,8 +415,11 @@ int main(int argc, char **argv)
                 (unsigned)read_r13(), (unsigned)read_r2());
 
    detect_installed();
+   check_files();
    port_mem_init();
+   port_sync_init();
    port_watch_start(); // first, so it reports even if start-up hangs
+   port_ws_start(); // the workshop's characters
    port_dvd_init();
    port_vi_init(); // on the main thread = CPU1, where the game runs
    port_render_start(); // GX front end + GX2 back end on CPU2: TV = game, GamePad = log
@@ -384,6 +427,7 @@ int main(int argc, char **argv)
 
    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_DSI, crash_dsi);
    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_ISI, crash_isi);
+   OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_ALIGNMENT, crash_align);
    OSSetExceptionCallbackEx(OS_EXCEPTION_MODE_GLOBAL_ALL_CORES, OS_EXCEPTION_TYPE_PROGRAM, crash_program);
 
    void *stack = MEMAllocFromDefaultHeapEx(GAME_STACK_SIZE, 16);
@@ -400,6 +444,7 @@ int main(int argc, char **argv)
    OSCreateThread(&sHomeThread, (OSThreadEntryPointFn)home_main, 0, NULL, sHomeStack + sizeof(sHomeStack), sizeof(sHomeStack), 20, OS_THREAD_ATTRIB_AFFINITY_CPU2);
    OSSetThreadName(&sHomeThread, "Rayman HOME trace");
    OSResumeThread(&sHomeThread);
+   port_update_start();
    if (port_cfg("nohome")) {
       OSEnableHomeButtonMenu(FALSE);
    } else {
@@ -421,7 +466,9 @@ int main(int argc, char **argv)
       int fg = ProcUIInForeground();
       if (fg != wasFg) { port_home_log("main loop: %s", fg ? "foreground again" : "in background"); wasFg = fg; }
       OSSleepTicks(OSMillisecondsToTicks(100));
-      if (sMainLoops == 150 && port_cfg("exittest")) break; // to try closing without the HOME Menu
+      static int hometest; if (!hometest) hometest = port_cfg("hometest") ? 1 : -1;
+      if (hometest > 0 && sMainLoops > 200 && sMainLoops % (port_cfg("homeslow") ? 60 : 25) == 0) { home_release(NULL); OSSleepTicks(OSSecondsToTicks(1)); home_acquire(NULL); } // as if the HOME Menu came, over and over
+      if ((sMainLoops == 150 && port_cfg("exittest")) || (sMainLoops == 450 && port_cfg("exitlate"))) break; // to try closing without the HOME Menu
    }
    port_home_log("main loop ended (exit requested)");
    close_game();

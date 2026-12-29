@@ -1,5 +1,5 @@
 """Draws the "WII U EDITION" banner under the logo with the game's own font (font02 of the PC version, the letters of
-Ubisoft's ENHANCED EDITION), and simple boot pictures with it: tv.png, drc.png, icon.png.
+Ubisoft's ENHANCED EDITION).
 usage: banner.py <folder>"""
 import base64, os, re, subprocess, sys
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..')); sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'hd')); import ipk, paths
@@ -45,9 +45,3 @@ def shot(name, w, h, html, bg='transparent'):
 z = 984 / (W + 24)
 shot('banner', 1024, 256, '<svg width="1024" height="256"><defs>%s</defs><g transform="translate(%g,100) scale(%g)">%s</g></svg>' % (DEF, 512 - W * z / 2, z, banner))
 print('scale', z)
-# plain boot pictures and icon, for who has no pictures of their own (build_edition.py --pictures)
-BG = '<radialGradient id="g" cx=".5" cy=".45" r=".75"><stop offset="0" stop-color="#2f8f7c"/><stop offset="1" stop-color="#04211d"/></radialGradient>'
-def plain(w, h, part):
-    k = w * part / (W + 24)
-    return '<svg width="%d" height="%d"><defs>%s%s</defs><rect width="%d" height="%d" fill="url(#g)"/><g transform="translate(%g,%g) scale(%g)">%s</g></svg>' % (w, h, DEF, BG, w, h, w / 2 - W * k / 2, h / 2 - 31 * k, k, banner)
-shot('tv', 1280, 720, plain(1280, 720, .7)); shot('drc', 854, 480, plain(854, 480, .7)); shot('icon', 128, 128, plain(128, 128, .92))

@@ -25,11 +25,29 @@ volatile uint32_t port_cpu1_sample[5];
 volatile uint32_t port_cpu1_sample_frame;
 volatile int port_in_frame_callback; // 1 = pre-retrace callback, 2 = post-retrace callback
 
+// Where the memory of the game ends: its data, from 0x10000000 on, and then the two arenas (wii_os.c). Beyond the last
+// allocation there is no telling what is there: reading 0x4C7B6228 was a crash on the console.
+void *wii_OSGetMEM2ArenaHi(void);
+uint32_t port_mem_end(void)
+{
+   uint32_t hi = (uint32_t)wii_OSGetMEM2ArenaHi();
+   return hi ? hi : 0x10000004u;
+}
+// The frame above the one at sp, in the stack of thread t, or 0. What stands there can be anything at all while a thread
+// begins or ends, and sp can be of another thread. t NULL (after a crash): only that it goes up, by a sensible step.
+uint32_t port_stack_up(uint32_t sp, const OSThread *t)
+{
+   uint32_t low = t ? (uint32_t)t->stackEnd : 0x10000000u, high = t ? (uint32_t)t->stackStart : 0x50000000u;
+   if (low < 0x10000000u || sp < low || sp + 8 > high || (sp & 3)) return 0;
+   uint32_t up = *(uint32_t *)sp;
+   if (up <= sp || up - sp > 0x40000 || up + 8 > high || (up & 3)) return 0;
+   return up;
+}
 static uint32_t chain_ra(uint32_t *sp)
 {
+   *sp = port_stack_up(*sp, port_boot_thread());
+   if (!*sp) return 0;
    uint32_t s = *sp;
-   if (s < 0x10000000 || s >= 0x50000000 || (s & 3)) { *sp = 0; return 0; }
-   *sp = *(uint32_t *)s;
    return *(uint32_t *)(s + 4);
 }
 

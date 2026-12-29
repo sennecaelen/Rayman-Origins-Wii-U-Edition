@@ -18,6 +18,7 @@
 #include <string.h>
 #include <strings.h>
 
+#include "workshop.h"
 #include "port.h"
 
 static const char *disc_root(void)
@@ -75,10 +76,33 @@ static void year_prepare(FILE *f, int32_t entry);
 #define MODS_ROOT mods_root()
 static char *sEntryReal[MAX_ENTRIES]; // resolved SD path (a mod file replaces the disc file)
 
+// sd:/rayman/skins: the extra characters (skins/maak.py, skins/figuren.py). Its files belong together: all of them, or none.
+int port_skins(void)
+{
+   static int all = -1;
+   if (all >= 0) return all;
+   if (!port_cfg("oudeskins")) return all = 0; // the 19 of before are not part of the game any more: skins come from the Workshop
+   static const char *const need[] = {"secure_fat.gf", "worldmap_WII.ipk", "bootsequence_WII.ipk", "skins.hd", "skins.bin"};
+   int n = 0;
+   for (unsigned i = 0; i < sizeof(need) / sizeof(need[0]); i++) {
+      char path[200];
+      snprintf(path, sizeof(path), "%s/skins/%s", port_data_root(), need[i]);
+      FILE *f = fopen(path, "rb");
+      if (f) { fclose(f); n++; }
+   }
+   if (n && n < 5) WHBLogPrintf("[skins] %d of the 5 files are there: not used", n);
+   return all = n == 5;
+}
+
 // sd:/rayman/mods/<path> replaces disc file <path> when it exists (e.g. edited text).
 static void make_sd_path(char *out, size_t size, const char *discPath)
 {
    while (*discPath == '/') discPath++;
+   if ((!strcmp(discPath, "secure_fat.gf") || !strcmp(discPath, "worldmap_WII.ipk") || !strcmp(discPath, "bootsequence_WII.ipk")) && port_skins()) {
+      snprintf(out, size, "%s/skins/%s", port_data_root(), discPath);
+      WHBLogPrintf("[dvd] using %s", out);
+      return;
+   }
    snprintf(out, size, "%s/%s", MODS_ROOT, discPath);
    FILE *m = fopen(out, "rb");
    if (m) {
@@ -112,6 +136,7 @@ int32_t wii_DVDConvertPathToEntrynum(const char *path)
    }
    fseek(f, 0, SEEK_END);
    long size = ftell(f);
+   if (sEntryCount < MAX_ENTRIES) size = (long)port_ws_archive(sEntryCount, path, f, (uint32_t)size); // with the workshop's characters
    if (sEntryCount >= MAX_ENTRIES) { fclose(f); return -1; }
    int32_t e = sEntryCount++;
    sEntryPath[e] = strdup(path);
@@ -125,6 +150,7 @@ int32_t wii_DVDConvertPathToEntrynum(const char *path)
 }
 
 // ---------------------------------------------------------------------------------------
+int port_sync_frame(void);
 // The levels' Classic Controller settings, changed while bootsequence_WII.ipk is read: BUTTON_A (B on the
 // controller, see swap_ab in wii_kpad.c) jumps like BUTTON_B instead of attacking like BUTTON_Y. The new list is
 // longer, so it goes behind the archive's end and the archive's index points there.
@@ -138,7 +164,7 @@ int32_t wii_DVDConvertPathToEntrynum(const char *path)
 #define KEYS_ROOM 2048u
 static uint8_t sKeys[KEYS_ROOM] __attribute__((aligned(32)));
 static int32_t sKeysEntry = -1; // the archive's entry, when changed
-static uint32_t sKeysSize;
+static uint32_t sKeysSize, sKeysBehind; // where it goes: behind the archive
 
 static void keys_prepare(FILE *f, int32_t entry, uint32_t size)
 {
@@ -147,7 +173,7 @@ static void keys_prepare(FILE *f, int32_t entry, uint32_t size)
    static const uint32_t jump[] = {0x8D84424B, 0xEFD70046, 0x1168BD8B, 0xAF8C4F9C, 0xD99FC56C, 0x5128F49B}; // also with BUTTON_A
    static uint32_t old[KEYS_SIZE / 4];
    uint32_t ix[7], *out = (uint32_t *)sKeys, n = 4, count = 0, left = 0, added = 0;
-   if (size != KEYS_FILE_SIZE || port_cfg("abwii")) return;
+   if (size < KEYS_FILE_SIZE || port_cfg("abwii")) return; // longer: with extra characters (skins/maak.py), checked below
    if (fseek(f, KEYS_INDEX, SEEK_SET) || fread(ix, 1, 28, f) != 28 || fseek(f, KEYS_AT, SEEK_SET) || fread(old, 1, KEYS_SIZE, f) != KEYS_SIZE) return;
    if (ix[0] != 1 || ix[1] != KEYS_SIZE || ix[2] || ix[5] || ix[6] != KEYS_AT - KEYS_BASE || old[0] != 0x4C300722) {
       WHBLogPrintf("[keys] another version of the game: button settings left alone");
@@ -167,7 +193,8 @@ static void keys_prepare(FILE *f, int32_t entry, uint32_t size)
    out[3] = count;
    sKeysSize = 4 * n;
    sKeysEntry = entry;
-   sEntrySize[entry] = KEYS_FILE_SIZE + KEYS_ROOM;
+   sKeysBehind = size;
+   sEntrySize[entry] = size + KEYS_ROOM;
    WHBLogPrintf("[keys] B jumps too: %u attacks out, %u jumps in, %u bytes", (unsigned)left, (unsigned)added, (unsigned)sKeysSize);
 }
 
@@ -196,11 +223,11 @@ static size_t keys_apply(int32_t entry, uint8_t *to, uint32_t from, uint32_t len
 {
    if (entry >= 0 && entry == sYearEntry) keys_put(to, from, (uint32_t)n, YEAR_AT + 2, "2026", 4);
    if (entry < 0 || entry != sKeysEntry) return n;
-   uint32_t rel[2] = {0, KEYS_FILE_SIZE - KEYS_BASE};
+   uint32_t rel[2] = {0, sKeysBehind - KEYS_BASE};
    keys_put(to, from, len, KEYS_INDEX + 4, &sKeysSize, 4);
    keys_put(to, from, len, KEYS_INDEX + 20, rel, 8);
-   keys_put(to, from, len, KEYS_FILE_SIZE, sKeys, KEYS_ROOM);
-   uint32_t end = KEYS_FILE_SIZE + KEYS_ROOM;
+   keys_put(to, from, len, sKeysBehind, sKeys, KEYS_ROOM);
+   uint32_t end = sKeysBehind + KEYS_ROOM;
    return from >= end ? 0 : from + len > end ? end - from : len;
 }
 
@@ -267,8 +294,11 @@ static int dvd_worker(int argc, const char **argv)
       WiiDVDFileInfo *fi = (WiiDVDFileInfo *)m.message;
       FILE *f = file_of(fi);
       int32_t result = DVD_RESULT_FATAL;
-      if (f && fseek(f, (long)fi->cb.offset, SEEK_SET) == 0) {
-         size_t n = fread(fi->cb.addr, 1, fi->cb.length, f);
+      if (f && (port_ws_reads((int32_t)fi->startAddr) || fseek(f, (long)fi->cb.offset, SEEK_SET) == 0)) {
+         static int slow = -1; // "trageschijf": a slow SD card once the level runs, for a test
+         if (slow < 0) slow = port_cfg("trageschijf");
+         if (slow && port_sync_frame() >= 0) OSSleepTicks(OSMillisecondsToTicks(60));
+         size_t n = port_ws_reads((int32_t)fi->startAddr) ? port_ws_read((int32_t)fi->startAddr, f, fi->cb.addr, fi->cb.offset, fi->cb.length) : fread(fi->cb.addr, 1, fi->cb.length, f);
          static int trace = -1;
          if (trace < 0) trace = port_cfg("dvdtrace");
          if (trace) WHBLogPrintf("[read] at %u ms: #%d %u + %u", (unsigned)OSTicksToMilliseconds(OSGetSystemTime()), (int)fi->startAddr, (unsigned)fi->cb.offset, (unsigned)fi->cb.length);

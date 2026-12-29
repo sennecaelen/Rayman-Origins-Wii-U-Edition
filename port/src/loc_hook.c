@@ -66,6 +66,8 @@ int port_language(void)
       port_controls_load();
       int chosen = port_controls[CONTROL_LANGUAGE];
       sNow = chosen ? chosen - 1 : console_language();
+      if (port_cfg("taalduits")) sNow = 2;
+      if (port_cfg("taalfrans")) sNow = 1;
       sBoot = sNow;
       WHBLogPrintf("[loc] language: %s (%s)", sLanguages[sNow].name, chosen ? "chosen" : "the console's");
    }

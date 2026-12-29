@@ -58,6 +58,7 @@ def medal(slots, won, cx, cy, r):
         e += part(n, ELECTOON, x + a * math.cos(k) - b * math.sin(k) - 85, y + a * math.sin(k) + b * math.cos(k) - 85, 170)
     return '<g transform="translate(%g,%g) scale(%g) translate(%g,%g)" filter="url(#drop)">%s<g transform="rotate(%g %g %g)">%s</g>%s</g>' % (cx, cy, r / 333, -x, -y, o, turn, x, y, disc, e)
 GRAD = ('<radialGradient id="glow"><stop offset=".45" stop-color="#ffd21f" stop-opacity=".75"/><stop offset="1" stop-color="#ffd21f" stop-opacity="0"/></radialGradient>'
+        '<filter id="noglow" color-interpolation-filters="sRGB"><feComponentTransfer><feFuncA type="linear" slope="1.65" intercept="-.65"/></feComponentTransfer></filter>'  # the Lums' own glow, which the edge of the part would cut off
         '<filter id="wing" color-interpolation-filters="sRGB"><feColorMatrix values="0 0 0 0 .62 0 0 0 0 .62 0 0 0 0 .05 0 0 0 1.5 0"/></filter>'
         '<filter id="drop" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feDropShadow dx="10" dy="16" stdDeviation="9" flood-color="#4a2a10" flood-opacity=".5"/></filter>'
         '<linearGradient id="sky" x2="0" y2="1"><stop stop-color="#0c6a63"/><stop offset=".55" stop-color="#2fa585"/><stop offset="1" stop-color="#14635a"/></linearGradient>'
@@ -106,13 +107,14 @@ for n in (6, 3): add('MEDAL%d' % n, 224, 212, 112, 100, medal(n, (), 0, 0, 76))
 add('ELECTOON', 96, 96, 48, 48, part('medal_6slots_a', ELECTOON, -46, -46, 92))
 add('ELECTOON_S', 44, 44, 22, 22, part('medal_6slots_a', ELECTOON, -20, -20, 40))
 add('ELECTOON_OFF', 44, 44, 22, 22, off(part('medal_6slots_a', ELECTOON, -20, -20, 40)))
+def lum(*a): return '<g filter="url(#noglow)">%s</g>' % part(*a)
 add('LUMMEDAL', 48, 44, 24, 22, part('node_a', LUMMEDAL, -21, -20, 42))
 add('LUMMEDAL_OFF', 48, 44, 24, 22, off(part('node_a', LUMMEDAL, -21, -20, 42)))
 add('GLOW', 144, 144, 72, 72, '<circle r="70" fill="url(#glow)"/>')
 add('SPARK', 44, 44, 22, 22, '<circle r="21" fill="url(#glow)"/><circle r="8" fill="#fff07a"/>')
-add('LUM', 84, 96, 42, 40, part('lums_a2', (31, 229, 93, 106), -41, -38, 82))
-add('LUM_HAPPY', 100, 124, 60, 52, '<ellipse cx="0" cy="15" rx="33" ry="26" fill="#5a1a10"/>' + part('lums_a2', (320, 66, 116, 146), -57, -50, 94))
-add('LUM_KING', 108, 184, 64, 112, '<ellipse cx="0" cy="15" rx="33" ry="26" fill="#5a1a10"/>' + part('lums_a1', (320, 4, 126, 208), -57, -100, 102))
+add('LUM', 84, 96, 42, 40, lum('lums_a2', (31, 229, 93, 106), -41, -38, 82))
+add('LUM_HAPPY', 100, 124, 60, 52, '<ellipse cx="0" cy="15" rx="33" ry="26" fill="#5a1a10"/>' + lum('lums_a2', (320, 66, 116, 146), -57, -50, 94))
+add('LUM_KING', 108, 184, 64, 112, '<ellipse cx="0" cy="15" rx="33" ry="26" fill="#5a1a10"/>' + lum('lums_a1', (320, 4, 126, 208), -57, -100, 102))
 add('WING_L', 40, 50, 38, 47, '<g filter="url(#wing)">%s</g>' % part('lums_a2', (6, 4, 43, 54), -36, -45, 36))
 add('WING_R', 41, 50, 2, 47, '<g filter="url(#wing)">%s</g>' % part('lums_a2', (49, 4, 45, 54), 0, -44, 37))
 add('BAR', 348, 24, 1, 1, '<rect width="344" height="22" rx="11" fill="#5b3a1c"/>')
