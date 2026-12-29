@@ -45,7 +45,9 @@ This is a fan project. It has nothing to do with Ubisoft or Nintendo.
 
 Pick **Online** in the main menu. You can make a room for friends, for everyone, or one that only opens with a code, and choose the
 level together. You don't have to set anything up, the game knows the server.
-With an account of Protarium on your Wii U you also see your friends list. Without one you can always play with a code.
+
+Online only works on the server of [Protarium](https://protarium.online). For your friends list and Miiverse you also need Protarium on
+your Wii U: [download it on their GitHub](https://github.com/Protarium-Network/Inkay-GitHub-Release/releases). Without it you can still play with a code.
 
 - Everyone needs the same version of the game. If a room has another version, the game tells you. Then everyone runs `Update.bat`
 - Two players is what we tested the most. Three or four works, but see it as experimental
