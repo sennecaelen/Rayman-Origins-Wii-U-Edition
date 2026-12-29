@@ -1,4 +1,16 @@
-# Rayman Origins: Wii U Edition
+<h1 align="center">Rayman Origins: Wii U Edition</h1>
+
+<p align="center">
+  <img src="https://img.shields.io/badge/Wii%20U-Aroma-009AC7" alt="Wii U with Aroma">
+  <img src="https://img.shields.io/badge/TV-720p-E8641B" alt="720p on the TV">
+  <img src="https://img.shields.io/badge/textures-HD-C2185B" alt="HD textures">
+  <img src="https://img.shields.io/badge/controllers-GamePad%20%C2%B7%20Pro%20%C2%B7%20Wii%20Remote-2FA35A" alt="GamePad, Pro Controller and Wii Remote">
+</p>
+
+<p align="center">
+  <a href="https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases/latest"><img src="https://img.shields.io/github/v/release/sennecaelen/Rayman-Origins-Wii-U-Edition?label=version&amp;logo=github&amp;color=E8641B" alt="Newest version"></a>
+  <a href="https://github.com/sennecaelen/Rayman-Origins-Wii-U-Edition/releases"><img src="https://img.shields.io/github/downloads/sennecaelen/Rayman-Origins-Wii-U-Edition/total?label=downloads&amp;logo=github&amp;color=00A5C0" alt="Downloads"></a>
+</p>
 
 Rayman Origins running natively on the Wii U, with the HD textures and videos from the PC version. It's built on top of
 [PeperNuts' Wii U port](https://github.com/PeperNuts/Rayman-Origins-WiiU), which did the hard part of getting the Wii game to run.
